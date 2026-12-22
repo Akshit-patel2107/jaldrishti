@@ -35,9 +35,15 @@ function getPgPool(): Pool {
     }
     globalForPrisma.pgPool = new Pool({
       connectionString: cleanConnectionString,
-      max: 10,
-      connectionTimeoutMillis: 10000,
+      max: 6,
+      idleTimeoutMillis: 15000,
+      connectionTimeoutMillis: 20000,
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 5000,
       ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+    });
+    globalForPrisma.pgPool.on("error", (err) => {
+      console.warn("[db] Idle pg pool error handled:", err.message);
     });
   }
   return globalForPrisma.pgPool;

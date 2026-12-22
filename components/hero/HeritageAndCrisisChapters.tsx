@@ -1,54 +1,58 @@
 "use client";
 
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { Eye, MapPin, Satellite, ShieldCheck } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
+import { useState } from "react";
 import { BeforeAfterSlider } from "@/components/data/BeforeAfterSlider";
+import { Reveal } from "@/components/hero/Reveal";
+import { WorkedExampleSection, type HomepageWaterBodyItem } from "@/components/hero/WorkedExampleSection";
 import { formatCompactInr, formatNumber } from "@/lib/utils";
-
-gsap.registerPlugin(ScrollTrigger);
 
 const HERITAGE_PLATES = [
   {
     code: "01 / VAV",
     title: "Rani ki Vav",
     region: "Patan, Gujarat · 11th Century",
-    role: "Subterranean multi-storey stepwell built to tap alluvial aquifers through drought years.",
+    role: "Subterranean multi-storey stepwell designed to tap alluvial aquifers through prolonged dry years.",
     image: "/media/rani-ki-vav.jpg",
     attribution: "Azaz.sayyad · Wikimedia Commons (CC BY-SA 3.0)",
+    aspect: "portrait",
   },
   {
     code: "02 / BAOLI",
     title: "Chand Baori",
     region: "Abhaneri, Rajasthan · 9th Century",
-    role: "3,500 symmetric basalt steps moderating evaporation and capturing monsoon runoff.",
+    role: "Stepped basalt amphitheatre slowing evaporation while harvesting episodic desert runoff.",
     image: "/media/stepwell-baoli.jpg",
     attribution: "Daniel Villafruela · Wikimedia Commons (CC BY-SA 3.0)",
+    aspect: "square",
   },
   {
     code: "03 / KUND",
     title: "Surya Kund",
     region: "Modhera, Gujarat · 1026 CE",
-    role: "Stepped rectangular temple reservoir engineered for seasonal percolation and community bathing.",
+    role: "Geometrically stepped stone tank combining monsoon retention with perimeter percolation.",
     image: "/media/modhera-kund.jpg",
     attribution: "Bernard Gagnon · Wikimedia Commons (CC BY-SA 3.0)",
+    aspect: "landscape",
   },
   {
     code: "04 / ERI",
-    title: "Vandiyur Mariamman Teppakulam",
+    title: "Vandiyur Teppakulam",
     region: "Madurai, Tamil Nadu · Vaigai Basin",
-    role: "Granite-lined cascade tank linked by ancient surplus channels from the Vaigai River.",
+    role: "Granite-lined tank historically fed by diversion channels connecting Madurai's urban cascade.",
     image: "/media/madurai-degraded-eri.jpg",
     attribution: "Wikimedia Commons contributor (CC BY-SA 3.0)",
+    aspect: "landscape",
   },
   {
     code: "05 / JOHAD",
     title: "Gramin Johad Bund",
     region: "Semi-Arid Rajasthan",
-    role: "Community earthen crescent embankment arresting flash runoff to recharge village dugwells.",
+    role: "Community-built earthen check embankment holding monsoon sheet flow to recharge nearby wells.",
     image: "/media/johad-rajasthan.jpg",
     attribution: "LRBurdak · Wikimedia Commons (CC BY 2.5)",
+    aspect: "landscape",
   },
 ] as const;
 
@@ -84,131 +88,43 @@ const ANALYSIS_STATES = [
     title: "Raw Sentinel-2 L2A Tile",
     tag: "OBSERVED_SATELLITE",
     summary:
-      "10-meter multi-spectral bands (B03 Green, B04 Red, B08 NIR, B11 SWIR) ingested from Element84 Earth Search STAC without cloud interference.",
+      "10-meter multi-spectral bands (Green B03, Red B04, NIR B08, SWIR B11) queried via Element84 Earth Search STAC below 30% cloud threshold.",
     overlayStyle: "none",
   },
   {
     step: "02",
-    title: "MNDWI & NDWI Water-Spread Mask",
+    title: "MNDWI Water-Spread Mask",
     tag: "OBSERVED_SATELLITE",
     summary:
-      "Normalized Difference Water Index highlights true monsoon water persistence versus dry silted beds along verified OSM polygon boundaries.",
+      "Spectral water indices separate standing monsoon inundation from exposed silt and invasive vegetation along OSM tank footprints.",
     overlayStyle: "ndwi",
   },
   {
     step: "03",
-    title: "Catchment, Slope & Encroachment",
+    title: "Terrarium D8 Catchment & Slope",
     tag: "MODELLED_ESTIMATE",
     summary:
-      "AWS Terrarium DEM computes D8 upslope contributing area while SoilGrids HSG and citizen boundary flags expose feeder channel blockages.",
+      "DEM flow-accumulation models delineate upslope feeder catchments while community flags identify blocked inflow channels.",
     overlayStyle: "catchment",
   },
   {
     step: "04",
-    title: "Composite Score & Cost per m3",
+    title: "Composite Score & Cost per m³",
     tag: "MODELLED_ESTIMATE",
     summary:
-      "Transparent 0–100 score balances hydrological recharge yield, CPWD/MGNREGS restoration cost, community dependency, and encroachment urgency.",
+      "Transparent 0–100 priority index compares recharge potential against CPWD/MGNREGS desiltation estimates to guide public budgets.",
     overlayStyle: "score",
   },
 ] as const;
 
 export function HeritageAndCrisisChapters({
   overview,
+  maduraiItems,
 }: {
   overview: OverviewSummarySubset | null;
+  maduraiItems: HomepageWaterBodyItem[];
 }) {
-  const heritageWrapperRef = useRef<HTMLDivElement | null>(null);
-  const heritageTrackRef = useRef<HTMLDivElement | null>(null);
-  const crisisRef = useRef<HTMLElement | null>(null);
-  const satelliteSectionRef = useRef<HTMLElement | null>(null);
-  const wipeLayerRef = useRef<HTMLDivElement | null>(null);
-  const boundarySvgRef = useRef<SVGPathElement | null>(null);
-
-  const [scrubSliderPos, setScrubSliderPos] = useState(52);
   const [activeLayerIdx, setActiveLayerIdx] = useState(0);
-
-  useEffect(() => {
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) return;
-
-    const mm = gsap.matchMedia();
-
-    // Desktop Horizontal Pinned Gallery (Scene 02)
-    mm.add("(min-width: 1024px)", () => {
-      const wrap = heritageWrapperRef.current;
-      const track = heritageTrackRef.current;
-      if (!wrap || !track) return;
-
-      const getScrollDist = () => Math.max(0, track.scrollWidth - wrap.clientWidth);
-      gsap.to(track, {
-        x: () => -getScrollDist(),
-        ease: "none",
-        scrollTrigger: {
-          trigger: wrap,
-          pin: true,
-          scrub: 0.75,
-          end: () => `+=${Math.max(1200, getScrollDist() * 1.15)}`,
-          invalidateOnRefresh: true,
-        },
-      });
-    });
-
-    // Crisis Before/After Scroll Scrub (Scene 03)
-    const crisis = crisisRef.current;
-    const crisisCtx = gsap.context(() => {
-      if (crisis) {
-        ScrollTrigger.create({
-          trigger: crisis,
-          start: "top 65%",
-          end: "bottom 35%",
-          scrub: true,
-          onUpdate: (self) => {
-            setScrubSliderPos(18 + self.progress * 66);
-          },
-        });
-      }
-
-      // Satellite clip-path wipe + polygon boundary draw (Scene 04)
-      const satSec = satelliteSectionRef.current;
-      const wipe = wipeLayerRef.current;
-      const pathEl = boundarySvgRef.current;
-      if (satSec && wipe) {
-        gsap.fromTo(
-          wipe,
-          { clipPath: "inset(0 100% 0 0)" },
-          {
-            clipPath: "inset(0 0% 0 0)",
-            ease: "none",
-            scrollTrigger: {
-              trigger: satSec,
-              start: "top 60%",
-              end: "center 35%",
-              scrub: 0.6,
-            },
-          }
-        );
-      }
-      if (satSec && pathEl) {
-        const len = pathEl.getTotalLength();
-        gsap.set(pathEl, { strokeDasharray: len, strokeDashoffset: len });
-        gsap.to(pathEl, {
-          strokeDashoffset: 0,
-          duration: 1.5,
-          ease: "power2.out",
-          scrollTrigger: {
-            trigger: satSec,
-            start: "top 40%",
-          },
-        });
-      }
-    });
-
-    return () => {
-      mm.revert();
-      crisisCtx.revert();
-    };
-  }, []);
 
   const latestObs = overview?.latestObservations?.[0] ?? null;
   const topRec = overview?.topRecommendation ?? null;
@@ -216,262 +132,213 @@ export function HeritageAndCrisisChapters({
 
   return (
     <>
-      {/* SCENE 02 — INDIA'S WATER HERITAGE */}
+      {/* CALM HERITAGE CHAPTER — INDIA'S WATER ARCHITECTURE */}
       <section
         id="heritage"
-        ref={heritageWrapperRef}
-        className="relative bg-[#F5F8F2] text-[#1E2F2A] py-20 lg:py-24 overflow-hidden border-b border-[#B9D9CC]"
+        aria-labelledby="heritage-heading"
+        className="bg-[#F5F8F2] text-[#1E2F2A] py-16 sm:py-24 px-4 sm:px-6 lg:px-8 border-b border-[#B9D9CC]"
       >
-        <div className="mx-auto max-w-[1360px] px-4 sm:px-8 mb-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="space-y-3 max-w-2xl">
-            <span className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#398B78]">
-              Scene 02 · India&apos;s Water Heritage
-            </span>
-            <h2 className="font-serif font-semibold text-3xl sm:text-5xl leading-[1.04] text-[#1E2F2A]">
-              Centuries of wisdom. A heritage worth protecting.
-            </h2>
-          </div>
-          <p className="text-sm sm:text-base text-[#52645C] max-w-md leading-relaxed">
-            Across semi-arid western sands and Tamil Nadu&apos;s gentle river plains, communities
-            engineered stepwells, kunds, eris, and johads to harvest brief monsoons for agriculture,
-            drinking security, and year-round aquifer recharge.
-          </p>
-        </div>
-
-        {/* Desktop horizontal scrubbed track / Mobile snap-scroll cards */}
-        <div
-          ref={heritageTrackRef}
-          tabIndex={0}
-          role="region"
-          aria-label="India's Water Heritage gallery"
-          className="flex gap-6 px-4 sm:px-8 lg:w-max overflow-x-auto lg:overflow-visible snap-x snap-mandatory lg:snap-none scrollbar-none pb-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#398B78]"
-        >
-          {HERITAGE_PLATES.map((plate) => (
-            <article
-              key={plate.code}
-              className="snap-center shrink-0 w-[85vw] sm:w-[420px] lg:w-[480px] rounded-panel bg-[#FFFFFF] border border-[#B9D9CC] overflow-hidden shadow-[0_14px_38px_rgba(30,47,42,0.07)] flex flex-col justify-between"
-            >
-              <div className="relative h-72 sm:h-80 overflow-hidden bg-[#344B45]">
-                <img
-                  src={plate.image}
-                  alt={`${plate.title} in ${plate.region}`}
-                  className="w-full h-full object-cover transition-transform duration-700 hover:scale-105"
-                  loading="lazy"
-                />
-                <span className="absolute top-4 left-4 rounded-full bg-[#1E2F2A]/85 backdrop-blur-sm border border-[#B9D9CC]/40 px-3.5 py-1 font-mono text-[11px] uppercase tracking-widest text-[#E9B94D]">
-                  {plate.code}
+        <div className="mx-auto max-w-[1280px] space-y-10">
+          <Reveal>
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+              <div className="space-y-3 max-w-2xl">
+                <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#276B5B]">
+                  Traditional Infrastructure · Typologies
                 </span>
+                <h2
+                  id="heritage-heading"
+                  className="font-serif font-semibold text-3xl sm:text-5xl leading-[1.04] text-[#1E2F2A]"
+                >
+                  Centuries of hydraulic wisdom across India&apos;s climates.
+                </h2>
               </div>
-              <div className="p-6 space-y-2.5 flex-1 flex flex-col justify-between">
-                <div>
-                  <h3 className="font-serif text-2xl font-semibold text-[#1E2F2A]">
-                    {plate.title}
-                  </h3>
-                  <p className="font-mono text-[11px] uppercase tracking-wider text-[#398B78] mt-0.5">
-                    {plate.region}
-                  </p>
-                  <p className="text-sm text-[#52645C] leading-relaxed mt-3">{plate.role}</p>
+              <p className="text-sm sm:text-base text-[#465850] max-w-md leading-relaxed">
+                Before modern pipelines, villages and cities captured erratic monsoon rain using
+                climate-adapted stone wells, temple tanks, and interconnected earthen cascades.
+              </p>
+            </div>
+          </Reveal>
+
+          {/* Clean Responsive Editorial Gallery (No JS Scroll-Jacking Pin) */}
+          <div
+            role="region"
+            aria-label="India's traditional water heritage gallery"
+            tabIndex={0}
+            className="flex lg:grid lg:grid-cols-5 gap-5 overflow-x-auto lg:overflow-visible snap-x snap-mandatory scrollbar-none pb-2"
+          >
+            {HERITAGE_PLATES.map((plate) => (
+              <article
+                key={plate.code}
+                className="snap-center shrink-0 w-[82vw] sm:w-[320px] lg:w-auto rounded-panel bg-[#FFFFFF] border border-[#B9D9CC] overflow-hidden shadow-[0_10px_28px_rgba(30,47,42,0.06)] flex flex-col justify-between transition-transform duration-200 hover:-translate-y-1"
+              >
+                <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#344B45]">
+                  <Image
+                    src={plate.image}
+                    alt={`${plate.title} traditional water structure in ${plate.region}`}
+                    fill
+                    sizes="(max-width: 640px) 82vw, (max-width: 1024px) 320px, 240px"
+                    quality={80}
+                    className={
+                      plate.aspect === "portrait"
+                        ? "object-cover object-top"
+                        : "object-cover object-center"
+                    }
+                  />
+                  <span className="absolute top-3 left-3 rounded-full bg-[#1E2F2A]/88 border border-[#B9D9CC]/40 px-3 py-1 font-mono text-[10px] uppercase tracking-wider text-[#E9B94D]">
+                    {plate.code}
+                  </span>
                 </div>
-                <p className="font-mono text-[10px] text-[#52645C]/80 pt-3 border-t border-[#DCEBDD]">
-                  Photo: {plate.attribution}
-                </p>
-              </div>
-            </article>
-          ))}
+                <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-3">
+                  <div>
+                    <h3 className="font-serif text-lg sm:text-xl font-semibold text-[#1E2F2A]">
+                      {plate.title}
+                    </h3>
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-[#276B5B] mt-0.5">
+                      {plate.region}
+                    </p>
+                    <p className="text-xs sm:text-sm text-[#465850] leading-relaxed mt-2">
+                      {plate.role}
+                    </p>
+                  </div>
+                  <p className="font-mono text-[10px] text-[#465850] pt-2.5 border-t border-[#DCEBDD]">
+                    Photo: {plate.attribution}
+                  </p>
+                </div>
+              </article>
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* SCENE 03 — THE DISAPPEARING WATER HERITAGE */}
+      {/* SIGNATURE INTERACTIVE CHAPTER — BEFORE / AFTER SLIDER */}
       <section
-        id="mission"
-        ref={crisisRef}
-        className="relative bg-[#344B45] text-[#F5F8F2] py-20 sm:py-28 px-4 sm:px-8"
+        id="before-after"
+        aria-labelledby="before-after-heading"
+        className="bg-[#344B45] text-[#F5F8F2] py-16 sm:py-24 px-4 sm:px-6 lg:px-8"
       >
-        <div className="mx-auto max-w-[1280px] space-y-12">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
-            <div className="lg:col-span-7 space-y-3">
-              <span className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#E9B94D]">
-                Scene 03 · Disappearing Lifelines
-              </span>
-              <h2 className="font-serif font-semibold text-3xl sm:text-5xl leading-[1.03] text-[#F5F8F2]">
-                But many of these lifelines are disappearing.
-              </h2>
+        <div className="mx-auto max-w-[1280px] space-y-10">
+          <Reveal>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
+              <div className="lg:col-span-7 space-y-3">
+                <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#E9B94D]">
+                  Interactive Visual Comparison · Field Degradation vs Storage
+                </span>
+                <h2
+                  id="before-after-heading"
+                  className="font-serif font-semibold text-3xl sm:text-5xl leading-[1.04] text-[#F5F8F2]"
+                >
+                  Sedimentation and broken feeders quietly erase storage capacity.
+                </h2>
+              </div>
+              <p className="lg:col-span-5 text-sm sm:text-base text-[#DCEBDD] leading-relaxed">
+                Unchecked siltation seals aquifer percolation pores while encroachment severs the
+                supply channels linking Tamil Nadu&apos;s kanmais. Drag or key through the slider
+                to contrast both states.
+              </p>
             </div>
-            <div className="lg:col-span-5 text-sm sm:text-base text-[#DCEBDD] leading-relaxed">
-              Sedimentation, blocked feeder inlets, solid-waste dumping, and urban encroachment turn
-              living percolation tanks into dry depressions. Without systematic mapping, structures
-              vanish from revenue records before restoration begins.
-            </div>
-          </div>
+          </Reveal>
 
           <BeforeAfterSlider
             beforeSrc="/media/madurai-lake-aerial.jpg"
             afterSrc="/media/madurai-degraded-eri.jpg"
-            beforeLabel="Dry Vegetated Tank Bed (Thandalai Lake, TN)"
-            afterLabel="Retained Storage (Vandiyur Teppakulam, Madurai)"
-            externalPosition={scrubSliderPos}
-            caption="OBSERVATION NOTE: Real Tamil Nadu site photographs comparing a silted grassy lakebed against retained monsoon tank storage — shown cleanly side-by-side without fabricated AI restoration imagery."
+            beforeAlt="Grass and scrub covering a dry silted tank bed at Thandalai Lake, Tamil Nadu"
+            afterAlt="Stored monsoon water inside granite stone revetments at Vandiyur Teppakulam, Madurai"
+            beforeLabel="BEFORE · Silted Dry Bed"
+            afterLabel="AFTER · Active Basin Reference"
+            caption="ILLUSTRATIVE VISUAL COMPARISON: Genuine Tamil Nadu site photographs comparing a dry vegetation-covered lakebed (Thandalai Lake) with retained water inside granite steps (Vandiyur Teppakulam, Madurai). Does not claim verified before/after restoration of a single basin."
           />
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            <div className="rounded-card bg-[#1E2F2A]/55 border border-[#B9D9CC]/25 p-5 space-y-1.5">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-2">
+            <div className="rounded-card bg-[#1E2F2A]/75 border border-[#B9D9CC]/25 p-5 space-y-1.5">
               <p className="font-mono text-[11px] uppercase tracking-wider text-[#E9B94D]">
-                Siltation &amp; Bed Rise
+                01 · Clay Siltation
               </p>
-              <p className="text-sm text-[#DCEBDD] leading-relaxed">
-                Unchecked sheet erosion deposits clay silt across tank beds, sealing natural
-                vertical recharge pores into underlying aquifers.
+              <p className="text-sm text-[#E6F0E6] leading-relaxed">
+                Eroded topsoil settles across tank beds, reducing live monsoon volume and sealing
+                natural vertical recharge layers.
               </p>
             </div>
-            <div className="rounded-card bg-[#1E2F2A]/55 border border-[#B9D9CC]/25 p-5 space-y-1.5">
+            <div className="rounded-card bg-[#1E2F2A]/75 border border-[#B9D9CC]/25 p-5 space-y-1.5">
               <p className="font-mono text-[11px] uppercase tracking-wider text-[#E9B94D]">
-                Severed Feeder Channels
+                02 · Blocked Supply Channels
               </p>
-              <p className="text-sm text-[#DCEBDD] leading-relaxed">
-                Encroachment on upstream supply kalvais isolates downstream kanmais during peak
-                northeast monsoon storms in Madurai.
+              <p className="text-sm text-[#E6F0E6] leading-relaxed">
+                Urban construction across feeder kalvais isolates downstream kanmais even during
+                above-average rainfall years.
               </p>
             </div>
-            <div className="rounded-card bg-[#1E2F2A]/55 border border-[#B9D9CC]/25 p-5 space-y-1.5">
+            <div className="rounded-card bg-[#1E2F2A]/75 border border-[#B9D9CC]/25 p-5 space-y-1.5">
               <p className="font-mono text-[11px] uppercase tracking-wider text-[#E9B94D]">
-                Unverified Outcomes
+                03 · Missing Baseline Evidence
               </p>
-              <p className="text-sm text-[#DCEBDD] leading-relaxed">
-                Conventional desilting lacks before/after satellite proof. JALDRISHTI anchors every
-                claim to immutable STAC scene hashes.
+              <p className="text-sm text-[#E6F0E6] leading-relaxed">
+                Without dated satellite and ground records before desilting starts, outcomes remain
+                impossible to audit later.
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* SCENE 04 — SEE WHAT SATELLITES SEE */}
+      {/* DENSE WORKED CASE STUDY — ONE TANK, ONE JOURNEY */}
+      <WorkedExampleSection items={maduraiItems} />
+
+      {/* DENSE SATELLITE INTELLIGENCE LAYER SWITCHER */}
       <section
         id="intelligence"
-        ref={satelliteSectionRef}
-        className="relative bg-[#F5F8F2] text-[#1E2F2A] py-20 sm:py-28 px-4 sm:px-8 border-b border-[#B9D9CC]"
+        aria-labelledby="intelligence-heading"
+        className="bg-[#EDF4EC] text-[#1E2F2A] py-16 sm:py-24 px-4 sm:px-6 lg:px-8 border-b border-[#B9D9CC]"
       >
         <div className="mx-auto max-w-[1280px] space-y-10">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
-            <div className="lg:col-span-7 space-y-3">
-              <span className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#398B78]">
-                Scene 04 · Aerial to Orbital Intelligence
-              </span>
-              <h2 className="font-serif font-semibold text-3xl sm:text-5xl leading-[1.03] text-[#1E2F2A]">
-                From the sky, we see what the ground cannot.
-              </h2>
-            </div>
-            <p className="lg:col-span-5 text-sm sm:text-base text-[#52645C] leading-relaxed">
-              Multi-spectral Sentinel-2 L2A scenes and 30-year JRC Global Surface Water histories
-              reveal shrinking surface spread and severed cascade links across the entire Madurai
-              basin in a single pass.
-            </p>
-          </div>
-
-          <div className="relative w-full aspect-[16/9] max-h-[540px] rounded-panel overflow-hidden border border-[#B9D9CC] shadow-[0_22px_54px_rgba(30,47,42,0.12)] bg-[#1E2F2A]">
-            {/* Ground Perspective Base */}
-            <img
-              src="/media/madurai-teppakulam.jpg"
-              alt="Ground view of Madurai Vandiyur Teppakulam tank masonry"
-              className="absolute inset-0 w-full h-full object-cover"
-              loading="lazy"
-            />
-
-            {/* Orbital Satellite Wipe Layer */}
-            <div ref={wipeLayerRef} className="absolute inset-0 overflow-hidden">
-              <img
-                src="/media/madurai-satellite-esri.jpg"
-                alt="Orbital satellite view over Madurai Vaigai River and Vandiyur Kanmai"
-                className="w-full h-full object-cover"
-                loading="lazy"
-              />
-              {/* Real tank polygon trace over Vandiyur & Teppakulam */}
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 1600 1000"
-                className="absolute inset-0 w-full h-full pointer-events-none"
-                preserveAspectRatio="xMidYMid slice"
-              >
-                <path
-                  ref={boundarySvgRef}
-                  d="M1160 278 L1382 268 L1395 438 L1215 470 L1146 392 Z M1102 686 L1150 686 L1150 730 L1102 730 Z M665 205 L712 222 L704 345 L678 332 Z"
-                  fill="rgba(57, 139, 120, 0.24)"
-                  stroke="#E9B94D"
-                  strokeWidth="4"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </div>
-
-            {/* Real Satellite Metadata Tag */}
-            <div className="absolute bottom-4 left-4 right-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex items-center gap-2 rounded-full bg-[#1E2F2A]/88 backdrop-blur-md border border-[#B9D9CC]/40 px-4 py-2 font-mono text-[11px] text-[#DCEBDD]">
-                <Satellite className="w-3.5 h-3.5 text-[#E9B94D]" aria-hidden="true" />
-                <span>OBSERVED_SATELLITE · Madurai Basin (9.89–9.96°N, 78.08–78.17°E)</span>
+          <Reveal>
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+              <div className="space-y-3 max-w-2xl">
+                <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#276B5B]">
+                  Remote Sensing &amp; Hydrological Stack
+                </span>
+                <h2
+                  id="intelligence-heading"
+                  className="font-serif font-semibold text-3xl sm:text-5xl leading-[1.04]"
+                >
+                  From orbital bands to groundwater yield per rupee.
+                </h2>
               </div>
-              <div className="inline-flex items-center gap-2 rounded-full bg-[#1E2F2A]/88 backdrop-blur-md border border-[#B9D9CC]/40 px-4 py-2 font-mono text-[11px] text-[#DCEBDD] tabular-metrics">
-                {latestObs ? (
-                  <span>
-                    {latestObs.sceneId.slice(0, 22)} ·{" "}
-                    {new Date(latestObs.acquiredAt).toISOString().slice(0, 10)} · Cloud{" "}
-                    {latestObs.cloudCoverPct.toFixed(1)}%
-                  </span>
-                ) : (
-                  <span>Sentinel-2 L2A STAC + Esri Maxar Reference</span>
-                )}
-              </div>
+              <p className="text-sm sm:text-base text-[#465850] max-w-md leading-relaxed">
+                Switch through the four analytical stages below to inspect how open Sentinel-2
+                imagery, terrain models, and public rate tables align inside Madurai.
+              </p>
             </div>
-          </div>
-        </div>
-      </section>
-
-      {/* SCENE 05 — INTELLIGENCE BEHIND RESTORATION */}
-      <section className="bg-[#EDF4EC] text-[#1E2F2A] py-20 sm:py-24 px-4 sm:px-8 border-b border-[#B9D9CC]">
-        <div className="mx-auto max-w-[1280px] space-y-10">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-            <div className="space-y-3 max-w-2xl">
-              <span className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#398B78]">
-                Scene 05 · Analytical Pipeline Layers
-              </span>
-              <h2 className="font-serif font-semibold text-3xl sm:text-5xl leading-[1.04]">
-                Layer by layer, telemetry becomes restoration priority.
-              </h2>
-            </div>
-            <p className="text-sm text-[#52645C] max-w-md leading-relaxed">
-              Inspect how raw orbital pixels combine with DEM catchments, soil hydrology, and cited
-              unit rates to rank sites by groundwater yield per rupee—with zero fabricated accuracy
-              claims.
-            </p>
-          </div>
+          </Reveal>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* Layer Switcher Cards */}
-            <div className="lg:col-span-5 space-y-3">
+            <div className="lg:col-span-5 space-y-3" role="tablist" aria-label="Analytical pipeline layers">
               {ANALYSIS_STATES.map((item, idx) => {
                 const active = idx === activeLayerIdx;
                 return (
                   <button
                     key={item.step}
                     type="button"
+                    role="tab"
+                    aria-selected={active}
                     onClick={() => setActiveLayerIdx(idx)}
-                    className={`w-full text-left rounded-card p-5 border transition-all ${
+                    className={`w-full text-left rounded-card p-5 border transition-all duration-200 ${
                       active
-                        ? "bg-[#FFFFFF] border-[#398B78] shadow-[0_12px_30px_rgba(30,47,42,0.08)]"
-                        : "bg-[#F5F8F2] border-[#B9D9CC] hover:border-[#398B78]/60"
+                        ? "bg-[#FFFFFF] border-[#398B78] shadow-[0_12px_28px_rgba(30,47,42,0.08)]"
+                        : "bg-[#F5F8F2] border-[#B9D9CC] hover:border-[#398B78]"
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#398B78]">
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#276B5B]">
                         Layer {item.step}
                       </span>
-                      <span className="rounded-full bg-[#DCEBDD] px-2.5 py-0.5 font-mono text-[10px] text-[#344B45]">
+                      <span className="rounded-full bg-[#DCEBDD] px-2.5 py-0.5 font-mono text-[10px] text-[#294C40]">
                         {item.tag}
                       </span>
                     </div>
-                    <h3 className="font-serif text-xl font-semibold text-[#1E2F2A]">
+                    <h3 className="font-serif text-lg sm:text-xl font-semibold text-[#1E2F2A]">
                       {item.title}
                     </h3>
-                    <p className="text-xs sm:text-sm text-[#52645C] leading-relaxed mt-1.5">
+                    <p className="text-xs sm:text-sm text-[#465850] leading-relaxed mt-1.5">
                       {item.summary}
                     </p>
                   </button>
@@ -479,13 +346,15 @@ export function HeritageAndCrisisChapters({
               })}
             </div>
 
-            {/* Active Layer Visual Viewport */}
-            <div className="lg:col-span-7 rounded-panel bg-[#FFFFFF] border border-[#B9D9CC] p-4 sm:p-5 shadow-[0_16px_42px_rgba(30,47,42,0.08)] space-y-4">
+            <div className="lg:col-span-7 rounded-panel bg-[#FFFFFF] border border-[#B9D9CC] p-4 sm:p-5 shadow-[0_16px_40px_rgba(30,47,42,0.08)] space-y-4">
               <div className="relative w-full aspect-[16/10] rounded-card overflow-hidden border border-[#B9D9CC] bg-[#1E2F2A]">
-                <img
+                <Image
                   src="/media/madurai-satellite-esri.jpg"
-                  alt={`Madurai ${currentState.title}`}
-                  className={`w-full h-full object-cover transition-all duration-500 ${
+                  alt={`Madurai Vaigai basin ${currentState.title}`}
+                  fill
+                  sizes="(max-width: 1024px) 100vw, 720px"
+                  quality={82}
+                  className={`object-cover transition-all duration-500 ${
                     currentState.overlayStyle === "ndwi"
                       ? "contrast-125 saturate-50 brightness-90"
                       : currentState.overlayStyle === "catchment"
@@ -503,9 +372,9 @@ export function HeritageAndCrisisChapters({
                   >
                     <path
                       d="M1160 278 L1382 268 L1395 438 L1215 470 L1146 392 Z M1102 686 L1150 686 L1150 730 L1102 730 Z M665 205 L712 222 L704 345 L678 332 Z"
-                      fill="rgba(57, 139, 120, 0.62)"
-                      stroke="#DCEBDD"
-                      strokeWidth="3"
+                      fill="rgba(57, 139, 120, 0.58)"
+                      stroke="#E9B94D"
+                      strokeWidth="3.5"
                     />
                   </svg>
                 ) : null}
@@ -537,34 +406,33 @@ export function HeritageAndCrisisChapters({
                 ) : null}
 
                 {currentState.overlayStyle === "score" && topRec ? (
-                  <div className="absolute bottom-4 left-4 right-4 rounded-card bg-[#FFFFFF]/95 border border-[#B9D9CC] p-4 shadow-xl flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                      <p className="font-mono text-[10px] uppercase tracking-wider text-[#398B78]">
-                        Ranked Candidate · {topRec.districtName}, {topRec.state}
+                  <div className="absolute bottom-3 left-3 right-3 sm:bottom-4 sm:left-4 sm:right-4 rounded-card bg-[#FFFFFF]/96 border border-[#B9D9CC] p-4 shadow-xl flex flex-wrap items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      <p className="font-mono text-[10px] uppercase tracking-wider text-[#276B5B]">
+                        Top Scored Site · {topRec.districtName}, {topRec.state}
                       </p>
-                      <p className="font-serif text-lg font-semibold text-[#1E2F2A]">
+                      <p className="font-serif text-lg font-semibold text-[#1E2F2A] truncate">
                         {topRec.name}
                       </p>
-                      <p className="font-mono text-[11px] text-[#52645C]">
-                        {topRec.lat.toFixed(4)}°N, {topRec.lng.toFixed(4)}°E · Area{" "}
-                        {formatNumber(Math.round(topRec.areaM2))} m²
+                      <p className="font-mono text-[11px] text-[#465850]">
+                        {topRec.lat.toFixed(4)}°N, {topRec.lng.toFixed(4)}°E
                       </p>
                     </div>
                     <div className="flex items-center gap-4 font-mono tabular-metrics">
                       <div>
-                        <p className="text-[10px] uppercase text-[#52645C]">Score</p>
-                        <p className="text-lg font-bold text-[#344B45]">
+                        <p className="text-[10px] uppercase text-[#465850]">Score</p>
+                        <p className="text-base sm:text-lg font-bold text-[#294C40]">
                           {topRec.compositeScore.toFixed(1)}/100
                         </p>
                       </div>
                       <div>
-                        <p className="text-[10px] uppercase text-[#52645C]">Cost Yield</p>
-                        <p className="text-lg font-bold text-[#398B78]">
+                        <p className="text-[10px] uppercase text-[#465850]">Cost Yield</p>
+                        <p className="text-base sm:text-lg font-bold text-[#276B5B]">
                           ₹{Math.round(topRec.costPerM3Inr)}/m³
                         </p>
                       </div>
                       <div>
-                        <p className="text-[10px] uppercase text-[#52645C]">Est. Budget</p>
+                        <p className="text-[10px] uppercase text-[#465850]">Est. Budget</p>
                         <p className="text-sm font-semibold text-[#1E2F2A]">
                           {formatCompactInr(topRec.costInr)}
                         </p>
@@ -572,20 +440,29 @@ export function HeritageAndCrisisChapters({
                     </div>
                   </div>
                 ) : null}
+
+                {latestObs ? (
+                  <span className="absolute top-3 left-3 rounded-full bg-[#1E2F2A]/88 border border-[#B9D9CC]/35 px-3 py-1 font-mono text-[10px] text-[#DCEBDD] tabular-metrics">
+                    <Satellite className="w-3 h-3 inline mr-1.5 text-[#E9B94D]" aria-hidden="true" />
+                    {latestObs.sceneId.slice(0, 18)} ·{" "}
+                    {new Date(latestObs.acquiredAt).toISOString().slice(0, 10)} · Cloud{" "}
+                    {latestObs.cloudCoverPct.toFixed(1)}%
+                  </span>
+                ) : null}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 text-xs font-mono text-[#52645C]">
+              <div className="flex flex-wrap items-center justify-between gap-3 text-xs font-mono text-[#465850]">
                 <span className="inline-flex items-center gap-1.5">
-                  <Eye className="w-3.5 h-3.5 text-[#398B78]" aria-hidden="true" />
-                  Active View: <strong className="text-[#1E2F2A]">{currentState.title}</strong>
+                  <Eye className="w-3.5 h-3.5 text-[#276B5B]" aria-hidden="true" />
+                  View: <strong className="text-[#1E2F2A]">{currentState.title}</strong>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#398B78]" aria-hidden="true" />
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#276B5B]" aria-hidden="true" />
                   Provenance: {currentState.tag}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-[#398B78]" aria-hidden="true" />
-                  Madurai Basin
+                  <MapPin className="w-3.5 h-3.5 text-[#276B5B]" aria-hidden="true" />
+                  Madurai · {formatNumber(maduraiItems.length)} indexed nearby
                 </span>
               </div>
             </div>

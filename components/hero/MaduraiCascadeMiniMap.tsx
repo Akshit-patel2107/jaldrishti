@@ -1,47 +1,30 @@
 "use client";
 
 import "maplibre-gl/dist/maplibre-gl.css";
-import { Layers, Loader2 } from "lucide-react";
+import { Layers, Loader2, MousePointerClick } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { MapWaterBodyItem } from "@/components/map/MapExplorer";
 import type { HydroOverlayData } from "@/components/map/CesiumGlobe";
+import type { MapWaterBodyItem } from "@/components/map/MapExplorer";
+
+const MADURAI_BOUNDS: [[number, number], [number, number]] = [
+  [77.78, 9.65],
+  [78.48, 10.22],
+];
 
 export function MaduraiCascadeMiniMap({ items }: { items: MapWaterBodyItem[] }) {
-  const wrapperRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<import("maplibre-gl").Map | null>(null);
-  const [nearViewport, setNearViewport] = useState(false);
   const [hydroData, setHydroData] = useState<HydroOverlayData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [wheelZoomEnabled, setWheelZoomEnabled] = useState(false);
   const [layers, setLayers] = useState({
     catchments: true,
     drainage: true,
     terrainSlope: false,
     settlements: true,
-    cascades: true,
   });
 
   useEffect(() => {
-    const el = wrapperRef.current;
-    if (!el || typeof IntersectionObserver === "undefined") {
-      setNearViewport(true);
-      return;
-    }
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setNearViewport(true);
-          io.disconnect();
-        }
-      },
-      { rootMargin: "450px" }
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
-
-  useEffect(() => {
-    if (!nearViewport) return;
     let active = true;
     void (async () => {
       try {
@@ -50,7 +33,7 @@ export function MaduraiCascadeMiniMap({ items }: { items: MapWaterBodyItem[] }) 
           setHydroData((await res.json()) as HydroOverlayData);
         }
       } catch {
-        // fallback cleanly to OSM structures
+        // Fallback gracefully to ingested OSM features
       } finally {
         if (active) setLoading(false);
       }
@@ -58,14 +41,14 @@ export function MaduraiCascadeMiniMap({ items }: { items: MapWaterBodyItem[] }) 
     return () => {
       active = false;
     };
-  }, [nearViewport]);
+  }, []);
 
   useEffect(() => {
-    if (!nearViewport) return;
     const container = containerRef.current;
     if (!container) return;
 
     let cancelled = false;
+    let resizeObserver: ResizeObserver | null = null;
 
     void (async () => {
       const maplibregl = (await import("maplibre-gl")).default;
@@ -74,7 +57,13 @@ export function MaduraiCascadeMiniMap({ items }: { items: MapWaterBodyItem[] }) 
       const map = new maplibregl.Map({
         container,
         center: [78.1198, 9.9252],
-        zoom: 11.1,
+        zoom: 11.2,
+        minZoom: 9.5,
+        maxZoom: 17,
+        maxBounds: MADURAI_BOUNDS,
+        renderWorldCopies: false,
+        scrollZoom: false,
+        pitchWithRotate: false,
         attributionControl: false,
         style: {
           version: 8,
@@ -105,7 +94,7 @@ export function MaduraiCascadeMiniMap({ items }: { items: MapWaterBodyItem[] }) 
               id: "esri-satellite",
               type: "raster",
               source: "esri",
-              paint: { "raster-brightness-max": 0.9, "raster-contrast": 0.08 },
+              paint: { "raster-brightness-max": 0.92, "raster-contrast": 0.08 },
             },
             {
               id: "topo-slope-overlay",
@@ -118,7 +107,7 @@ export function MaduraiCascadeMiniMap({ items }: { items: MapWaterBodyItem[] }) 
               id: "osm-settlements-overlay",
               type: "raster",
               source: "osm",
-              paint: { "raster-opacity": 0.25 },
+              paint: { "raster-opacity": 0.24 },
             },
           ],
         },
@@ -211,17 +200,35 @@ export function MaduraiCascadeMiniMap({ items }: { items: MapWaterBodyItem[] }) 
         });
       });
 
+      if (typeof ResizeObserver !== "undefined") {
+        resizeObserver = new ResizeObserver(() => {
+          map.resize();
+        });
+        resizeObserver.observe(container);
+      }
+
       mapRef.current = map;
     })();
 
     return () => {
       cancelled = true;
+      resizeObserver?.disconnect();
       if (mapRef.current) {
         mapRef.current.remove();
         mapRef.current = null;
       }
     };
-  }, [items, nearViewport]);
+  }, [items]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (wheelZoomEnabled) {
+      map.scrollZoom.enable();
+    } else {
+      map.scrollZoom.disable();
+    }
+  }, [wheelZoomEnabled]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -247,7 +254,7 @@ export function MaduraiCascadeMiniMap({ items }: { items: MapWaterBodyItem[] }) 
       map.setLayoutProperty(
         "madurai-drainage-line",
         "visibility",
-        layers.drainage || layers.cascades ? "visible" : "none"
+        layers.drainage ? "visible" : "none"
       );
     }
     if (map.getLayer("topo-slope-overlay")) {
@@ -268,19 +275,18 @@ export function MaduraiCascadeMiniMap({ items }: { items: MapWaterBodyItem[] }) 
 
   const toggleChips = [
     { key: "catchments" as const, label: "Catchments (D8)" },
-    { key: "drainage" as const, label: "Drainage Network" },
+    { key: "drainage" as const, label: "Drainage & Cascades" },
     { key: "terrainSlope" as const, label: "Elevation / Slope" },
     { key: "settlements" as const, label: "Settlements" },
-    { key: "cascades" as const, label: "Connected Tanks" },
   ];
 
   return (
-    <div ref={wrapperRef} className="space-y-4">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-[#52645C] mr-1">
-            <Layers className="w-3.5 h-3.5 text-[#398B78]" aria-hidden="true" />
-            Toggle System Layers:
+          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-[#465850] mr-1">
+            <Layers className="w-3.5 h-3.5 text-[#276B5B]" aria-hidden="true" />
+            System Layers:
           </span>
           {toggleChips.map((c) => {
             const active = layers[c.key];
@@ -288,11 +294,12 @@ export function MaduraiCascadeMiniMap({ items }: { items: MapWaterBodyItem[] }) 
               <button
                 key={c.key}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setLayers((prev) => ({ ...prev, [c.key]: !prev[c.key] }))}
-                className={`min-h-[38px] rounded-full px-3.5 py-1.5 font-mono text-[11px] transition-colors border ${
+                className={`min-h-[40px] rounded-full px-3.5 py-1.5 font-mono text-[11px] transition-colors border ${
                   active
                     ? "bg-[#344B45] text-[#F5F8F2] border-[#344B45]"
-                    : "bg-[#FFFFFF] text-[#52645C] border-[#B9D9CC] hover:border-[#398B78]"
+                    : "bg-[#FFFFFF] text-[#465850] border-[#B9D9CC] hover:border-[#276B5B]"
                 }`}
               >
                 {c.label}
@@ -300,27 +307,40 @@ export function MaduraiCascadeMiniMap({ items }: { items: MapWaterBodyItem[] }) 
             );
           })}
         </div>
-        {loading ? (
-          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#52645C]">
-            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#398B78]" />
-            Loading Madurai D8 layers...
-          </span>
-        ) : null}
+
+        <div className="flex items-center gap-3">
+          {loading ? (
+            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#465850]">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#276B5B]" aria-hidden="true" />
+              Loading D8 layers...
+            </span>
+          ) : null}
+          <button
+            type="button"
+            aria-pressed={wheelZoomEnabled}
+            onClick={() => setWheelZoomEnabled((v) => !v)}
+            className={`min-h-[40px] inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-mono text-[11px] border transition-colors ${
+              wheelZoomEnabled
+                ? "bg-[#276B5B] text-white border-[#276B5B]"
+                : "bg-[#FFFFFF] text-[#465850] border-[#B9D9CC] hover:border-[#276B5B]"
+            }`}
+          >
+            <MousePointerClick className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{wheelZoomEnabled ? "Wheel Zoom: On" : "Wheel Zoom: Off"}</span>
+          </button>
+        </div>
       </div>
 
-      <div
-        data-lenis-prevent
-        className="relative w-full h-[460px] sm:h-[540px] rounded-panel overflow-hidden border border-[#B9D9CC] shadow-[0_20px_48px_rgba(30,47,42,0.1)] bg-[#344B45]"
-      >
+      <div className="relative w-full h-[400px] sm:h-[480px] lg:h-[520px] rounded-panel overflow-hidden border border-[#B9D9CC] shadow-[0_16px_40px_rgba(30,47,42,0.08)] bg-[#344B45]">
         <div
           ref={containerRef}
           role="region"
           className="w-full h-full"
-          aria-label="Madurai Tank Cascade GIS"
+          aria-label="Interactive Madurai Tank Cascade Map"
         />
 
-        <div className="pointer-events-none absolute bottom-3 left-3 z-10 rounded-full bg-[#1E2F2A]/85 backdrop-blur-sm border border-[#B9D9CC]/30 px-3.5 py-1.5 font-mono text-[10px] text-[#DCEBDD]">
-          9.9252°N, 78.1198°E · Madurai Vaigai Cascade · Esri World Imagery + OSM + HydroSHEDS
+        <div className="pointer-events-none absolute bottom-3 left-3 right-12 z-10 inline-flex w-fit max-w-full items-center rounded-full bg-[#1E2F2A]/90 border border-[#B9D9CC]/30 px-3.5 py-1.5 font-mono text-[10px] text-[#DCEBDD] truncate">
+          9.9252°N, 78.1198°E · Madurai Basin · Esri World Imagery + OSM + HydroSHEDS · Use +/− buttons to zoom
         </div>
       </div>
     </div>

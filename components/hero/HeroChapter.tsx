@@ -1,13 +1,9 @@
 "use client";
 
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { ArrowDown, Compass, Layers } from "lucide-react";
+import { ArrowRight, ChevronDown } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef } from "react";
 import { JaldrishtiEmblem } from "@/components/brand/JaldrishtiEmblem";
-
-gsap.registerPlugin(ScrollTrigger);
 
 export interface OverviewPayloadHero {
   meta?: { total: number; dbConnected: boolean };
@@ -28,187 +24,109 @@ export interface OverviewPayloadHero {
 }
 
 export function HeroChapter({ overview }: { overview: OverviewPayloadHero | null }) {
-  const sectionRef = useRef<HTMLElement | null>(null);
-  const bgImgRef = useRef<HTMLImageElement | null>(null);
-  const contentRef = useRef<HTMLDivElement | null>(null);
-  const progressBarRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    const section = sectionRef.current;
-    const bgImg = bgImgRef.current;
-    const content = contentRef.current;
-    const bar = progressBarRef.current;
-    if (!section || !bgImg || !content) return;
-
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) return;
-
-    const ctx = gsap.context(() => {
-      gsap.fromTo(
-        content.querySelectorAll("[data-hero-reveal]"),
-        { y: 26, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.9,
-          stagger: 0.12,
-          ease: "power3.out",
-        }
-      );
-
-      gsap.to(bgImg, {
-        scale: 1.09,
-        ease: "none",
-        scrollTrigger: {
-          trigger: section,
-          start: "top top",
-          end: "bottom top",
-          scrub: true,
-        },
-      });
-
-      if (bar) {
-        gsap.fromTo(
-          bar,
-          { scaleX: 0 },
-          {
-            scaleX: 1,
-            ease: "none",
-            scrollTrigger: {
-              trigger: section,
-              start: "top top",
-              end: "bottom top",
-              scrub: true,
-            },
-          }
-        );
-      }
-    }, section);
-
-    return () => ctx.revert();
-  }, []);
-
   const mappedCount = overview?.aggregates.totalStructures ?? 0;
 
   return (
     <section
       id="hero"
-      ref={sectionRef}
-      className="relative min-h-[100dvh] w-full overflow-hidden bg-[#1E2F2A] text-[#F5F8F2] flex flex-col justify-between pt-28 pb-10 sm:pb-12 px-4 sm:px-8"
+      aria-labelledby="hero-heading"
+      className="relative min-h-[min(92vh,880px)] w-full overflow-hidden bg-[#1E2F2A] text-[#F5F8F2] flex flex-col justify-end pt-28 pb-10 sm:pb-14 px-4 sm:px-6 lg:px-8"
     >
-      {/* Full-bleed authentic traditional water-heritage aerial/architecture */}
-      <div className="absolute inset-0 z-0 overflow-hidden">
-        <img
-          ref={bgImgRef}
-          src="/media/rani-ki-vav.jpg"
-          alt="Subterranean stone stepwell terraces of Rani ki Vav in India"
-          className="w-full h-full object-cover object-center will-change-transform"
+      {/* Full-bleed authentic Indian stepwell/tank heritage photograph */}
+      <div className="absolute inset-0 z-0">
+        <Image
+          src="/media/modhera-kund.jpg"
+          alt="Stepped sandstone reservoir terraces of Surya Kund in Gujarat retaining monsoon recharge water"
+          fill
+          priority
+          sizes="100vw"
+          quality={85}
+          className="object-cover object-center"
         />
         <div
           aria-hidden="true"
           className="absolute inset-0"
           style={{
             background:
-              "linear-gradient(180deg, rgba(24,38,34,0.72) 0%, rgba(52,75,69,0.52) 48%, rgba(24,38,34,0.88) 100%)",
+              "linear-gradient(180deg, rgba(22,35,31,0.72) 0%, rgba(30,47,42,0.58) 42%, rgba(22,35,31,0.92) 100%)",
           }}
         />
       </div>
 
-      {/* Top Documentary Telemetry Strip */}
-      <div className="relative z-10 mx-auto w-full max-w-[1320px] flex flex-wrap items-center justify-between gap-3 pt-2">
-        <div
-          data-hero-reveal
-          className="inline-flex items-center gap-2.5 rounded-full bg-[#1E2F2A]/75 backdrop-blur-md border border-[#B9D9CC]/35 px-4 py-1.5 font-mono text-[11px] uppercase tracking-[0.16em] text-[#DCEBDD]"
-        >
-          <span className="relative flex h-2 w-2" aria-hidden="true">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#E9B94D] opacity-75" />
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-[#E9B94D]" />
-          </span>
-          <span>Chapter 01 · Madurai Pilot &amp; National Registry</span>
-        </div>
+      {/* Main Above-the-Fold Grid */}
+      <div className="relative z-10 mx-auto w-full max-w-[1280px] grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-end my-auto py-6">
+        {/* Left/Primary Editorial Column: 1. Headline, 2. Sentence, 3. Single Primary CTA */}
+        <div className="lg:col-span-7 space-y-6">
+          <div className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.2em] text-[#E9B94D]">
+            <JaldrishtiEmblem variant="mono-light" size={18} />
+            <span>JALDRISHTI · India Water Heritage Intelligence</span>
+          </div>
 
-        <div
-          data-hero-reveal
-          className="inline-flex items-center gap-2 rounded-full bg-[#1E2F2A]/75 backdrop-blur-md border border-[#B9D9CC]/30 px-4 py-1.5 font-mono text-[11px] text-[#DCEBDD] tabular-metrics"
-        >
-          <Layers className="w-3.5 h-3.5 text-[#E9B94D]" aria-hidden="true" />
-          <span>
-            {mappedCount > 0 ? `${mappedCount} OSM Structures Mapped` : "OpenStreetMap + Sentinel-2 Ready"}
-          </span>
-        </div>
-      </div>
-
-      {/* Center Editorial Documentary Headline */}
-      <div
-        ref={contentRef}
-        className="relative z-10 mx-auto my-auto w-full max-w-[1100px] text-center space-y-6 py-8"
-      >
-        <p
-          data-hero-reveal
-          className="inline-flex items-center justify-center gap-2 font-mono text-xs uppercase tracking-[0.24em] text-[#D7B66C]"
-        >
-          <JaldrishtiEmblem variant="mono-light" size={20} />
-          <span>JALDRISHTI · Hydro-MRV India</span>
-        </p>
-
-        <h1
-          data-hero-reveal
-          className="font-serif font-semibold text-[clamp(2.65rem,6.4vw,5.6rem)] leading-[0.98] tracking-tight text-[#F5F8F2] max-w-4xl mx-auto"
-        >
-          Water remembers. We must restore.
-        </h1>
-
-        <p
-          data-hero-reveal
-          className="mx-auto max-w-2xl text-base sm:text-lg text-[#DCEBDD] leading-relaxed font-normal"
-        >
-          Reimagining India&apos;s traditional water heritage through artificial intelligence,
-          geospatial intelligence and community participation.
-        </p>
-
-        <div
-          data-hero-reveal
-          className="flex flex-wrap items-center justify-center gap-4 pt-2"
-        >
-          <Link
-            href="/map"
-            className="min-h-[48px] inline-flex items-center gap-2.5 rounded-full bg-[#E9B94D] text-[#1E2F2A] font-semibold text-sm px-7 py-3 shadow-lg hover:bg-[#f1c866] hover:-translate-y-0.5 transition-all"
+          <h1
+            id="hero-heading"
+            className="font-serif font-semibold text-[clamp(2.5rem,5.4vw,4.75rem)] leading-[1.0] tracking-tight text-[#F5F8F2]"
           >
-            <Compass className="w-4 h-4" aria-hidden="true" />
-            <span>Explore JALDRISHTI</span>
-          </Link>
+            Water remembers. We must restore.
+          </h1>
 
-          <a
-            href="#mission"
-            className="min-h-[48px] inline-flex items-center gap-2 rounded-full border border-[#DCEBDD]/50 bg-[#1E2F2A]/65 backdrop-blur-md text-[#F5F8F2] font-medium text-sm px-7 py-3 hover:bg-[#344B45] hover:-translate-y-0.5 transition-all"
-          >
-            <span>Discover Our Mission</span>
-          </a>
-        </div>
-      </div>
+          <p className="max-w-xl text-base sm:text-lg text-[#E6F0E6] leading-relaxed font-normal">
+            India&apos;s traditional stepwells, tanks, and kanmais are vanishing under silt and
+            encroachment—JALDRISHTI combines satellite imagery, hydrology, and community surveys to
+            prioritise systematic restoration.
+          </p>
 
-      {/* Bottom Scroll & Documentary Progress */}
-      <div className="relative z-10 mx-auto w-full max-w-[1320px] flex flex-col sm:flex-row items-center justify-between gap-4 pb-14 lg:pb-0">
-        <a
-          href="#heritage"
-          className="inline-flex items-center gap-2 rounded-full border border-[#DCEBDD]/35 bg-[#1E2F2A]/70 backdrop-blur-sm px-4 py-2 font-mono text-[11px] uppercase tracking-widest text-[#DCEBDD] hover:border-[#E9B94D] transition-colors"
-        >
-          <span>Scroll Documentary</span>
-          <ArrowDown className="w-3.5 h-3.5 text-[#E9B94D]" aria-hidden="true" />
-        </a>
-
-        <div className="flex items-center gap-3 w-full sm:w-56">
-          <span className="font-mono text-[10px] uppercase tracking-widest text-[#B9D9CC] shrink-0">
-            Scene 01 / 10
-          </span>
-          <div className="h-1 flex-1 rounded-full bg-[#F5F8F2]/20 overflow-hidden">
-            <div
-              ref={progressBarRef}
-              className="h-full bg-[#E9B94D] origin-left"
-              style={{ transform: "scaleX(0.1)" }}
-            />
+          <div className="pt-2">
+            <Link
+              href="/map"
+              className="min-h-[48px] inline-flex items-center gap-2.5 rounded-full bg-[#E9B94D] text-[#1E2F2A] font-semibold text-sm sm:text-base px-7 py-3.5 shadow-[0_10px_28px_rgba(18,30,27,0.35)] hover:bg-[#f0c565] hover:-translate-y-0.5 transition-all duration-200"
+            >
+              <span>Explore JALDRISHTI</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </Link>
           </div>
         </div>
+
+        {/* Right Grounding Visual Evidence Plate (Real Madurai Geospatial Capture) */}
+        <div className="lg:col-span-5">
+          <figure className="rounded-panel overflow-hidden border border-[#B9D9CC]/30 bg-[#1E2F2A]/90 shadow-[0_18px_46px_rgba(14,24,21,0.42)]">
+            <div className="relative aspect-[16/10] w-full bg-[#294C40]">
+              <Image
+                src="/media/madurai-satellite-esri.jpg"
+                alt="Orbital satellite view of the Vaigai River tank cascade across Madurai, Tamil Nadu"
+                fill
+                priority
+                sizes="(max-width: 1024px) 100vw, 480px"
+                quality={82}
+                className="object-cover"
+              />
+            </div>
+            <figcaption className="px-5 py-4 space-y-1.5 border-t border-[#B9D9CC]/20">
+              <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-[#E9B94D]">
+                <span>MADURAI PILOT · VAIGAI BASIN</span>
+                <span className="tabular-metrics">9.925°N, 78.120°E</span>
+              </div>
+              <p className="text-xs sm:text-sm text-[#DCEBDD] leading-relaxed min-h-[2.75rem]">
+                {mappedCount > 0
+                  ? `${mappedCount.toLocaleString("en-IN")} traditional structures indexed from OpenStreetMap, enriched with Sentinel-2 L2A & D8 catchment data.`
+                  : "Live platform integrating OpenStreetMap water inventories, Sentinel-2 L2A bands, and hydro-catchment models."}
+              </p>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+
+      {/* Unobtrusive Scroll Anchor & Source Line */}
+      <div className="relative z-10 mx-auto w-full max-w-[1280px] pt-6 border-t border-[#F5F8F2]/15 flex flex-wrap items-center justify-between gap-4">
+        <p className="font-mono text-[11px] text-[#DCEBDD]">
+          Cover: Surya Kund, Modhera (Bernard Gagnon · CC BY-SA 3.0) · Inset: Madurai Vaigai Cascade (Esri World Imagery)
+        </p>
+        <a
+          href="#heritage"
+          className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-[#E9B94D] hover:text-[#F5F8F2] transition-colors min-h-[44px]"
+        >
+          <span>Continue to Heritage Story</span>
+          <ChevronDown className="w-4 h-4" aria-hidden="true" />
+        </a>
       </div>
     </section>
   );

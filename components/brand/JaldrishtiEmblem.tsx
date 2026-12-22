@@ -125,7 +125,7 @@ export function JaldrishtiBrandLockup({
           <span
             className={cn(
               "hidden sm:block font-mono text-[9px] tracking-[0.22em] uppercase mt-0.5",
-              tone === "light" ? "text-[#D7B66C]" : "text-[#5B9E9E]"
+              tone === "light" ? "text-[#D7B66C]" : "text-[#294C40]"
             )}
           >
             Hydro-MRV India

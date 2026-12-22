@@ -21,10 +21,10 @@ const APP_LINKS = [
 
 const STORY_LINKS = [
   { href: "#hero", id: "hero", label: "Home" },
-  { href: "#heritage", id: "heritage", label: "Water Heritage" },
-  { href: "#mission", id: "mission", label: "Our Mission" },
-  { href: "#intelligence", id: "intelligence", label: "AI Intelligence" },
-  { href: "#restoration", id: "restoration", label: "Restoration" },
+  { href: "#heritage", id: "heritage", label: "Heritage" },
+  { href: "#before-after", id: "before-after", label: "Comparison" },
+  { href: "#case-study", id: "case-study", label: "Case Study" },
+  { href: "#intelligence", id: "intelligence", label: "Satellite" },
   { href: "/map", id: "explore", label: "Explore Platform" },
 ] as const;
 
@@ -33,7 +33,7 @@ export function GlassNav() {
   const isHome = pathname === "/";
   const { data: session } = useSession();
 
-  const [clockText, setClockText] = useState<string>("--:--:-- IST");
+  const [clockText, setClockText] = useState<string>("--:-- IST");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -46,12 +46,11 @@ export function GlassNav() {
         hour12: false,
         hour: "2-digit",
         minute: "2-digit",
-        second: "2-digit",
       });
       setClockText(`${ist} IST`);
     };
     updateClock();
-    const id = setInterval(updateClock, 1000);
+    const id = setInterval(updateClock, 30_000);
     return () => clearInterval(id);
   }, []);
 
@@ -59,7 +58,7 @@ export function GlassNav() {
     const onScroll = () => {
       setScrolled(window.scrollY > 40);
       if (isHome) {
-        const ids = ["restoration", "intelligence", "mission", "heritage", "hero"];
+        const ids = ["intelligence", "case-study", "before-after", "heritage", "hero"];
         for (const id of ids) {
           const el = document.getElementById(id);
           if (el && el.getBoundingClientRect().top <= window.innerHeight * 0.45) {
@@ -120,7 +119,7 @@ export function GlassNav() {
                           : "bg-[#344B45] text-[#F5F8F2]"
                         : overHero
                           ? "text-[#DCEBDD] hover:text-white hover:bg-white/10"
-                          : "text-[#52645C] hover:text-[#1E2F2A] hover:bg-[#EDF4EC]"
+                          : "text-[#465850] hover:text-[#1E2F2A] hover:bg-[#EDF4EC]"
                   );
                   return (
                     <li key={item.id}>

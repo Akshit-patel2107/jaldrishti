@@ -4,6 +4,9 @@ import { isDatabaseConfigured, prisma } from "@/lib/db";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const OVERVIEW_CACHE_TTL_MS = 20_000;
+let cachedOverview: { expiresAt: number; payload: unknown } | null = null;
+
 function emptyOverview(dbConnected: boolean) {
   return {
     data: [],
@@ -35,26 +38,27 @@ export async function GET() {
     return NextResponse.json(emptyOverview(false));
   }
 
+  if (cachedOverview && cachedOverview.expiresAt > Date.now()) {
+    return NextResponse.json(cachedOverview.payload);
+  }
+
   try {
     const [
-      totalStructures,
-      enrichedCount,
-      validatedCount,
-      monitoringCount,
+      countsRows,
       districts,
       districtBoundaries,
       latestScores,
-      latestObservations,
-      latestValidations,
-      latestCertificates,
-      latestSyncRow,
     ] = await Promise.all([
-      prisma.waterBody.count(),
-      prisma.waterBody.count({ where: { status: { not: "DETECTED" } } }),
-      prisma.waterBody.count({
-        where: { status: { in: ["VALIDATED", "VERIFIED", "PLANNED", "RESTORING", "RESTORED", "MONITORING"] } },
-      }),
-      prisma.waterBody.count({ where: { status: "MONITORING" } }),
+      prisma.$queryRaw<
+        Array<{ totalStructures: number; enrichedCount: number; validatedCount: number; monitoringCount: number }>
+      >`
+        SELECT
+          COUNT(*)::int AS "totalStructures",
+          COUNT(*) FILTER (WHERE "status"::text <> 'DETECTED')::int AS "enrichedCount",
+          COUNT(*) FILTER (WHERE "status"::text IN ('VALIDATED','VERIFIED','PLANNED','RESTORING','RESTORED','MONITORING'))::int AS "validatedCount",
+          COUNT(*) FILTER (WHERE "status"::text = 'MONITORING')::int AS "monitoringCount"
+        FROM "WaterBody"
+      `,
       prisma.district.findMany({
         select: {
           id: true,
@@ -118,6 +122,19 @@ export async function GET() {
         JOIN "District" d ON d.id = w."districtId"
         ORDER BY s."waterBodyId", s."computedAt" DESC
       `,
+    ]);
+
+    const totalStructures = countsRows[0]?.totalStructures ?? 0;
+    const enrichedCount = countsRows[0]?.enrichedCount ?? 0;
+    const validatedCount = countsRows[0]?.validatedCount ?? 0;
+    const monitoringCount = countsRows[0]?.monitoringCount ?? 0;
+
+    const [
+      latestObservations,
+      latestValidations,
+      latestCertificates,
+      latestSyncRow,
+    ] = await Promise.all([
       prisma.waterIndexObservation.findMany({
         take: 16,
         orderBy: { acquiredAt: "desc" },
@@ -207,7 +224,7 @@ export async function GET() {
 
     const topRecommendation = sortedScores[0] ?? null;
 
-    return NextResponse.json({
+    const payload = {
       data: sortedScores.slice(0, 12),
       meta: { total: totalStructures, dbConnected: true },
       aggregates: {
@@ -259,7 +276,10 @@ export async function GET() {
         waterBodyName: c.waterBody.name,
         issuedAt: c.issuedAt.toISOString(),
       })),
-    });
+    };
+
+    cachedOverview = { expiresAt: Date.now() + OVERVIEW_CACHE_TTL_MS, payload };
+    return NextResponse.json(payload);
   } catch (err) {
     console.error("[/api/overview] Database query failed:", err);
     return NextResponse.json(emptyOverview(false));

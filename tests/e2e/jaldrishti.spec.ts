@@ -2,10 +2,9 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 const VIEWPORTS = [
-  { name: "mobile", width: 390, height: 844 },
-  { name: "tablet", width: 768, height: 1024 },
-  { name: "laptop", width: 1366, height: 768 },
-  { name: "desktop", width: 1440, height: 900 },
+  { name: "mobile-375", width: 375, height: 812 },
+  { name: "tablet-768", width: 768, height: 1024 },
+  { name: "desktop-1440", width: 1440, height: 900 },
 ];
 
 test.describe("JALDRISHTI Brand, Auth & Geospatial E2E", () => {
@@ -35,6 +34,8 @@ test.describe("JALDRISHTI Brand, Auth & Geospatial E2E", () => {
       await page.waitForTimeout(800);
 
       await expect(page.getByRole("heading", { level: 1 })).toContainText(/Water remembers/i);
+      await expect(page.getByRole("link", { name: /Explore JALDRISHTI/i }).first()).toBeVisible();
+
       const faviconHref = await page
         .locator('link[rel="icon"]')
         .first()
@@ -47,11 +48,42 @@ test.describe("JALDRISHTI Brand, Auth & Geospatial E2E", () => {
       expect(hasHorizontalOverflow, `Horizontal overflow at ${vp.name}`).toBe(false);
 
       if (process.env.SCREENSHOT_DIR) {
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+        await page.waitForTimeout(300);
         await page.screenshot({
           path: `${process.env.SCREENSHOT_DIR}/home-${vp.name}.png`,
           fullPage: false,
         });
       }
+
+      // Verify Before/After slider keyboard navigation works at each breakpoint
+      const sliderInput = page.getByLabel(/Before and after water body comparison slider/i);
+      await sliderInput.scrollIntoViewIfNeeded();
+      await sliderInput.focus();
+      await sliderInput.press("ArrowRight");
+      await expect(page.getByText(/Split: 51% \/ 49%/i)).toBeVisible();
+
+      if (process.env.SCREENSHOT_DIR && vp.name === "desktop-1440") {
+        await page.screenshot({
+          path: `${process.env.SCREENSHOT_DIR}/home-slider-1440.png`,
+          fullPage: false,
+        });
+      }
+
+      // Verify Worked Case Study renders
+      const caseHeading = page.getByRole("heading", { name: /One tank\. One journey\./i });
+      await caseHeading.scrollIntoViewIfNeeded();
+      await expect(caseHeading).toBeVisible();
+
+      if (process.env.SCREENSHOT_DIR && vp.name === "desktop-1440") {
+        await page.waitForTimeout(400);
+        await page.screenshot({
+          path: `${process.env.SCREENSHOT_DIR}/home-case-study-1440.png`,
+          fullPage: false,
+        });
+      }
+
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
 
       const axeResults = await new AxeBuilder({
         page: page as unknown as ConstructorParameters<typeof AxeBuilder>[0]["page"],
@@ -64,6 +96,18 @@ test.describe("JALDRISHTI Brand, Auth & Geospatial E2E", () => {
       );
       expect(criticalOrSerious, `Axe violations at ${vp.name}`).toEqual([]);
     }
+
+    // Reduced-motion check & zero broken visible images check
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(1000);
+    const brokenImgs = await page.evaluate(() => {
+      return Array.from(document.querySelectorAll("img"))
+        .filter((img) => img.complete && img.naturalWidth === 0)
+        .map((img) => img.src);
+    });
+    expect(brokenImgs, "Broken images found on homepage").toEqual([]);
 
     expect(consoleErrors).toEqual([]);
   });

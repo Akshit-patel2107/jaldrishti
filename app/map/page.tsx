@@ -414,6 +414,7 @@ function MapCommandCenterInner() {
               flyTarget={flyTarget}
               syncedCamera={syncedCamera}
               onCameraSync={setSyncedCamera}
+              cartoApiKey={mapConfig?.cartoApiKey ?? null}
             />
           </div>
         ) : null}
@@ -1120,8 +1121,8 @@ function MapCommandCenterInner() {
       {/* Persistent Google Maps / Open Datasets Compliance & Attribution Bar */}
       <footer className="hidden lg:flex items-center justify-between px-4 py-1 absolute bottom-0 inset-x-0 z-20 bg-[#344B45]/95 border-t border-[#B9D9CC]/25 font-mono text-[10px] text-[#DCEBDD] pointer-events-none">
         <span>
-          © Google Maps Platform • © OpenStreetMap contributors • Copernicus Sentinel-2 • JRC GSW
-          1.4 • WWF HydroSHEDS • NASA POWER • ISRIC SoilGrids
+          © Google Maps Platform • © OpenStreetMap contributors • © CARTO Basemaps • Copernicus
+          Sentinel-2 • JRC GSW 1.4 • WWF HydroSHEDS • NASA POWER • ISRIC SoilGrids
         </span>
         <span className="text-[#E9B94D]">
           Pilot Center: 9.9252°N, 78.1198°E (Madurai) • Data Tags: OBSERVED_SATELLITE / MODELLED_ESTIMATE

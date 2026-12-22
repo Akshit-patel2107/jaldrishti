@@ -10,6 +10,8 @@ export interface MapRuntimeConfig {
   googleMapsApiKey: string | null;
   hasCesiumIonToken: boolean;
   cesiumIonToken: string | null;
+  hasCartoKey?: boolean;
+  cartoApiKey?: string | null;
   hasGeeCredentials: boolean;
   fallbackMode: boolean;
   pilotCenter: {
@@ -174,11 +176,14 @@ export function CesiumGlobe({
             credit: "© OpenTopoMap (CC-BY-SA)",
           });
         } else if (viewMode === "INTELLIGENCE") {
+          const cartoQs = mapConfig?.cartoApiKey
+            ? `?key=${encodeURIComponent(mapConfig.cartoApiKey)}`
+            : "";
           imageryProvider = new Cesium.UrlTemplateImageryProvider({
-            url: "https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
+            url: `https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png${cartoQs}`,
             tilingScheme: new Cesium.WebMercatorTilingScheme(),
             maximumLevel: 18,
-            credit: "© CARTO / OpenStreetMap",
+            credit: "© CARTO Basemaps / OpenStreetMap",
           });
         } else {
           try {
@@ -336,9 +341,9 @@ export function CesiumGlobe({
       }
       viewerRef.current = null;
     };
-    // Rebuild viewer only when base viewMode or token availability changes
+    // Rebuild viewer only when base viewMode or key availability changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewMode, mapConfig?.hasGoogleMapsKey, mapConfig?.hasCesiumIonToken]);
+  }, [viewMode, mapConfig?.hasGoogleMapsKey, mapConfig?.hasCesiumIonToken, mapConfig?.hasCartoKey]);
 
   // Update vertical exaggeration smoothly without destroying viewer
   useEffect(() => {

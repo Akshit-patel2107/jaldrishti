@@ -55,9 +55,21 @@ export interface MapWaterBodyItem {
   } | null;
 }
 
-function buildBasemapStyle(mode: BasemapMode): import("maplibre-gl").StyleSpecification {
+function buildBasemapStyle(
+  mode: BasemapMode,
+  cartoApiKey?: string | null
+): import("maplibre-gl").StyleSpecification {
+  const cartoQs = cartoApiKey ? `?key=${encodeURIComponent(cartoApiKey)}` : "";
+  const standardTiles = cartoApiKey
+    ? [
+        `https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png${cartoQs}`,
+        `https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png${cartoQs}`,
+        `https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png${cartoQs}`,
+      ]
+    : ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"];
+
   const tilesByMode: Record<BasemapMode, string[]> = {
-    STANDARD: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+    STANDARD: standardTiles,
     TERRAIN: ["https://tile.opentopomap.org/{z}/{x}/{y}.png"],
     SATELLITE: [
       "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
@@ -148,6 +160,7 @@ export function MapExplorer({
   flyTarget,
   syncedCamera,
   onCameraSync,
+  cartoApiKey,
 }: {
   items: MapWaterBodyItem[];
   selectedId: string | null;
@@ -177,6 +190,7 @@ export function MapExplorer({
   flyTarget?: { lat: number; lng: number; altitudeM?: number } | null;
   syncedCamera?: { lat: number; lng: number; zoom: number; bearing: number; source: "2d" | "3d" } | null;
   onCameraSync?: (cam: { lat: number; lng: number; zoom: number; bearing: number; source: "2d" | "3d" }) => void;
+  cartoApiKey?: string | null;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<import("maplibre-gl").Map | null>(null);
@@ -221,7 +235,7 @@ export function MapExplorer({
           zoom: first ? 10.6 : 10.2,
           pitch: pitch3d ? 48 : 0,
           attributionControl: false,
-          style: buildBasemapStyle(basemap),
+          style: buildBasemapStyle(basemap, cartoApiKey),
         });
 
         map.on("zoomend", () => setZoomLevel(Math.round(map.getZoom() * 10) / 10));
@@ -513,7 +527,7 @@ export function MapExplorer({
       mapRef.current?.remove();
       mapRef.current = null;
     };
-  }, [items, basemap, showClusters, hexGridEnabled, pitch3d, selectedId, hydroData, layerFlags]);
+  }, [items, basemap, cartoApiKey, showClusters, hexGridEnabled, pitch3d, selectedId, hydroData, layerFlags]);
 
   useEffect(() => {
     const map = mapRef.current;

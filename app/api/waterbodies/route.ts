@@ -64,6 +64,11 @@ export async function GET(req: NextRequest) {
           take: 1,
           orderBy: { computedAt: "desc" },
         },
+        validations: {
+          take: 1,
+          orderBy: { syncedAt: "desc" },
+          select: { photoPath: true, syncedAt: true },
+        },
         _count: {
           select: {
             upstreamLinks: true,
@@ -157,6 +162,8 @@ export async function GET(req: NextRequest) {
           status: w.status,
           lastSentinelSceneId: w.lastSentinelSceneId,
           lastSentinelDate: w.lastSentinelDate?.toISOString() ?? null,
+          verifiedPhotoUrl: w.validations[0]?.photoPath ?? null,
+          verifiedAt: w.validations[0]?.syncedAt.toISOString() ?? null,
           lastNdwi: w.lastNdwi,
           lastNdvi: w.lastNdvi,
           lastWaterSpreadM2: w.lastWaterSpreadM2,

@@ -124,7 +124,7 @@ export default function LostFinderPage() {
                 {sites.map((s) => (
                   <tr key={s.id} className="hover:bg-white/5">
                     <td className="py-2.5 pr-4 font-semibold">
-                      <Link href={`/waterbody/${s.id}`} className="hover:text-cyanEnergy">
+                      <Link href={`/waterbody/${s.id}`} prefetch={false} className="hover:text-cyanEnergy">
                         {s.name}
                       </Link>
                     </td>

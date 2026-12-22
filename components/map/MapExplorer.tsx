@@ -28,7 +28,10 @@ export interface MapWaterBodyItem {
   siltationPct?: number | null;
   encroachmentPct?: number | null;
   communityDependency?: number | null;
+  lastSentinelSceneId?: string | null;
   lastSentinelDate?: string | null;
+  verifiedPhotoUrl?: string | null;
+  verifiedAt?: string | null;
   lastNdwi?: number | null;
   lastWaterSpreadM2?: number | null;
   jrcHistoricalOccurrencePct?: number | null;

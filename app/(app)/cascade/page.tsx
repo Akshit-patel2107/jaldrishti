@@ -120,11 +120,11 @@ export default function CascadePage() {
               </div>
 
               <div className="flex items-center gap-3 text-sm font-semibold">
-                <Link href={`/waterbody/${link.upstream.id}`} className="text-cyanEnergy hover:underline truncate">
+                <Link href={`/waterbody/${link.upstream.id}`} prefetch={false} className="text-cyanEnergy hover:underline truncate">
                   {link.upstream.name} ({link.upstream.elevationM?.toFixed(0) ?? "—"}m)
                 </Link>
                 <ArrowRight className="w-4 h-4 text-rechargeLime shrink-0" />
-                <Link href={`/waterbody/${link.downstream.id}`} className="text-inkLight hover:underline truncate">
+                <Link href={`/waterbody/${link.downstream.id}`} prefetch={false} className="text-inkLight hover:underline truncate">
                   {link.downstream.name} ({link.downstream.elevationM?.toFixed(0) ?? "—"}m)
                 </Link>
               </div>

@@ -496,6 +496,7 @@ function PipelinePageInner() {
                         <td className="py-2.5 pr-4 font-semibold break-words">
                           <Link
                             href={`/waterbody/${row.waterBodyId}`}
+                            prefetch={false}
                             className="hover:text-cyanEnergy"
                           >
                             {row.name}

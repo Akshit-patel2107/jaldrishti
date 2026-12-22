@@ -19,14 +19,6 @@ export interface TopRecommendationData {
   compositeScore: number;
 }
 
-function getHeroPhotoForType(type?: string): string {
-  if (type === "BAOLI" || type === "KUND") return "/media/stepwell-baoli.jpg";
-  if (type === "TANK" || type === "RESERVOIR" || type === "ERI" || type === "AHAR") {
-    return "/media/restored-tank.jpg";
-  }
-  return "/media/stepwell-baoli.jpg";
-}
-
 export function HeroRecommendationCard({
   recommendation,
   mode,
@@ -97,7 +89,7 @@ export function HeroRecommendationCard({
 
       <div className="relative h-44 w-full rounded-control overflow-hidden border border-white/15">
         <img
-          src={getHeroPhotoForType(recommendation.type)}
+          src={`/api/waterbodies/${recommendation.waterBodyId}/thumbnail`}
           alt={recommendation.name}
           className="w-full h-full object-cover"
         />

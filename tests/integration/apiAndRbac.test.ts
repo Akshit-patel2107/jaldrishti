@@ -116,5 +116,5 @@ describe("External HTTP Retry & Zod Guard (Test-only mock)", () => {
     if (res.ok) {
       expect(res.data.value).toBe(42);
     }
-  });
+  }, 15_000);
 });

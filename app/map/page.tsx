@@ -24,7 +24,7 @@ import {
 import { useSession } from "next-auth/react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AuthModal } from "@/components/glass/AuthModal";
 import type {
@@ -38,6 +38,7 @@ import { HistoricalComparisonSlider } from "@/components/map/HistoricalCompariso
 import type { BasemapMode, MapWaterBodyItem } from "@/components/map/MapExplorer";
 import { MapFiltersDrawer, type MapFiltersState } from "@/components/map/MapFiltersDrawer";
 import { TypeDonutChart } from "@/components/map/TypeDonutChart";
+import { WaterBodyThumbnail } from "@/components/map/WaterBodyThumbnail";
 import { Skeleton } from "@/components/states/Skeleton";
 import { formatCompactInr, formatNumber } from "@/lib/utils";
 
@@ -68,16 +69,7 @@ const RAIL_LINKS = [
 
 const TYPE_CHIPS = ["ALL", "BAOLI", "TANK", "KUND", "POND", "RESERVOIR"] as const;
 
-function photoForType(type: string): string {
-  if (type === "BAOLI" || type === "KUND") return "/media/stepwell-baoli.jpg";
-  if (type === "TANK" || type === "RESERVOIR" || type === "ERI" || type === "AHAR") {
-    return "/media/restored-tank.jpg";
-  }
-  return "/media/split-waterline.jpg";
-}
-
 function MapCommandCenterInner() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const { data: session } = useSession();
 
@@ -220,10 +212,15 @@ function MapCommandCenterInner() {
     if (selectedId) qs.set("site", selectedId);
     if (basemap !== "SATELLITE") qs.set("basemap", basemap);
     const queryStr = qs.toString();
-    router.replace(queryStr ? `/map?${queryStr}` : "/map", { scroll: false });
+    if (typeof window !== "undefined") {
+      const nextUrl = queryStr ? `/map?${queryStr}` : "/map";
+      if (window.location.pathname + window.location.search !== nextUrl) {
+        window.history.replaceState(null, "", nextUrl);
+      }
+    }
 
     return () => ac.abort();
-  }, [filters, selectedId, basemap, fetchSites, router]);
+  }, [filters, selectedId, basemap, fetchSites]);
 
   useEffect(() => {
     const qs = new URLSearchParams();
@@ -714,11 +711,7 @@ function MapCommandCenterInner() {
                           : "bg-abyss/60 border-white/10 hover:border-cyanEnergy/50"
                       }`}
                     >
-                      <img
-                        src={photoForType(site.type)}
-                        alt={site.name}
-                        className="w-12 h-12 rounded-control object-cover shrink-0"
-                      />
+                      <WaterBodyThumbnail site={site} size="sm" />
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-semibold text-inkLight truncate">{site.name}</p>
                         <p className="font-mono text-[10px] text-inkMuted truncate">
@@ -946,16 +939,7 @@ function MapCommandCenterInner() {
         </div>
       ) : selectedSite ? (
         <div className="absolute inset-x-3 bottom-20 lg:bottom-8 lg:left-1/2 lg:-translate-x-1/2 lg:w-[min(620px,calc(100vw-720px))] z-30 glass-dark rounded-panel p-3.5 sm:p-4 border border-white/20 flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5">
-          <div className="relative w-full sm:w-28 h-24 rounded-control overflow-hidden shrink-0 border border-white/15">
-            <img
-              src={photoForType(selectedSite.type)}
-              alt={selectedSite.name}
-              className="w-full h-full object-cover"
-            />
-            <span className="absolute top-1.5 left-1.5 rounded-full bg-abyss/85 px-2 py-0.5 font-mono text-[9px] text-rechargeLime">
-              {selectedSite.status}
-            </span>
-          </div>
+          <WaterBodyThumbnail site={selectedSite} size="md" />
 
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-center justify-between gap-2">
@@ -1036,6 +1020,7 @@ function MapCommandCenterInner() {
             </button>
             <Link
               href={`/waterbody/${selectedSite.id}`}
+              prefetch={false}
               className="min-h-[34px] flex-1 inline-flex items-center justify-center rounded-control bg-rechargeLime text-darkText font-semibold text-[11px] px-3 uppercase"
             >
               Inspect

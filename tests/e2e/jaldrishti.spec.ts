@@ -59,6 +59,7 @@ test.describe("JALDRISHTI UI, Accessibility & Functional E2E", () => {
   test("Map Explorer, Pipeline, Settings, Detection & Validate render cleanly without red error banners or overflow", async ({
     page,
   }) => {
+    test.setTimeout(120_000);
     const consoleErrors: string[] = [];
     page.on("console", (msg) => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
@@ -124,7 +125,7 @@ test.describe("JALDRISHTI UI, Accessibility & Functional E2E", () => {
     expect(consoleErrors).toEqual([]);
   });
 
-  test("Operator can sign in, verify health, and complete district workflow when DB is configured", async ({
+  test("Operator can sign in via Credentials & Quick Access, resolve boundary on /detection, and verify /map 3D/2D modes", async ({
     page,
   }) => {
     const adminEmail = process.env.SEED_ADMIN_EMAIL ?? "admin@jaldrishti.in";
@@ -133,12 +134,43 @@ test.describe("JALDRISHTI UI, Accessibility & Functional E2E", () => {
     const healthRes = await page.request.get("/api/health");
     test.skip(!healthRes.ok(), "Database not reachable in this environment");
 
+    // 1. Test Email/Password Sign In
     await page.goto("/login");
     await page.getByLabel("Email Address").fill(adminEmail);
     await page.getByLabel("Password").fill(adminPassword);
-    await page.getByRole("button", { name: /sign in/i }).click();
+    await page.getByRole("button", { name: /^Sign In$/i }).click();
 
     await page.waitForURL("**/detection");
     await expect(page.getByRole("heading", { name: /District Detection/i })).toBeVisible();
+    await expect(page.locator('[role="alert"]:not(#__next-route-announcer__)')).toHaveCount(0);
+
+    // 2. Verify Quick Access Sign In works on http://localhost:3000 cleanly
+    await page.goto("/login");
+    await page.getByRole("button", { name: /Admin Operator/i }).click();
+    await page.waitForURL("**/detection");
+    await expect(page.getByText(/ADMIN/i).first()).toBeVisible();
+
+    // 3. Verify RESOLVE BOUNDARY works cleanly with persisted session cookie
+    await page.getByRole("button", { name: /Resolve Boundary/i }).click();
+    await expect(page.getByText(/Alwar, Rajasthan/i)).toBeVisible({ timeout: 25000 });
+    await expect(page.locator('[role="alert"]:not(#__next-route-announcer__)')).toHaveCount(0);
+
+    // 4. Verify /map 3D/2D Intelligence controls & Historical comparison
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/map", { waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(1500);
+    await expect(page.getByRole("button", { name: "3D Terrain" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Intelligence" })).toBeVisible();
+    await expect(page.getByText(/© Google Maps Platform/i)).toBeVisible();
+
+    await page.getByRole("button", { name: "3D Terrain" }).click();
+    await expect(page.getByLabel("Terrain Vertical Exaggeration")).toBeVisible();
+
+    if (process.env.SCREENSHOT_DIR) {
+      await page.screenshot({
+        path: `${process.env.SCREENSHOT_DIR}/map-madurai-3d-terrain.png`,
+        fullPage: false,
+      });
+    }
   });
 });

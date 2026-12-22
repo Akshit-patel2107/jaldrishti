@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import { encode } from "next-auth/jwt";
 import { NextRequest, NextResponse } from "next/server";
 import { extractClientIp, recordAuditLog } from "@/lib/audit";
-import { verifyCsrfOrigin } from "@/lib/auth";
+import { setSessionCookie, verifyCsrfOrigin } from "@/lib/auth";
 import { isDatabaseConfigured, prisma } from "@/lib/db";
 import { apiError } from "@/lib/rbac";
 import { otpVerifySchema } from "@/lib/zod-schemas";
@@ -102,8 +102,6 @@ export async function POST(req: NextRequest) {
     ip: extractClientIp(req),
   });
 
-  const isProd = process.env.NODE_ENV === "production";
-  const cookieName = isProd ? "__Secure-next-auth.session-token" : "next-auth.session-token";
   const res = NextResponse.json({
     user: {
       id: user.id,
@@ -112,13 +110,7 @@ export async function POST(req: NextRequest) {
       name: user.name,
       role: user.role,
     },
+    token,
   });
-  res.cookies.set(cookieName, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: isProd,
-    path: "/",
-    maxAge: 60 * 60 * 24 * 7,
-  });
-  return res;
+  return setSessionCookie(res, token, req);
 }

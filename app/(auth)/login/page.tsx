@@ -35,18 +35,74 @@ function LoginFormInner() {
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(parsed.data),
       });
-      const json = (await res.json()) as { error?: { message?: string }; user?: unknown };
-      if (!res.ok) {
-        setErrorMsg(json.error?.message ?? "Authentication failed.");
+      const rawText = await res.text();
+      let json: { error?: { code?: string; message?: string }; user?: unknown; token?: string } = {};
+      try {
+        json = JSON.parse(rawText) as typeof json;
+      } catch {
+        console.error("[/login] Non-JSON auth response:", res.status, rawText.slice(0, 300));
+        setErrorMsg(`Auth server returned HTTP ${res.status}. Check server logs.`);
         return;
+      }
+      if (!res.ok) {
+        console.error("[/login] Authentication failed:", res.status, json);
+        setErrorMsg(json.error?.message ?? `Authentication failed (HTTP ${res.status}).`);
+        return;
+      }
+      if (json.token && typeof window !== "undefined") {
+        window.localStorage.setItem("jaldrishti_auth_token", json.token);
       }
       router.push(callbackUrl);
       router.refresh();
-    } catch {
-      setErrorMsg("Network error while signing in. Please try again.");
+    } catch (err) {
+      console.error("[/login] Fetch error:", err);
+      setErrorMsg(
+        `Network error while signing in: ${err instanceof Error ? err.message : "Request failed"}`
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function submitQuickAccess(op: (typeof QUICK_OPERATORS)[number]) {
+    setErrorMsg(null);
+    setEmail(op.email);
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/quick-login", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: op.role }),
+      });
+      const rawText = await res.text();
+      let json: { error?: { message?: string }; user?: unknown; token?: string } = {};
+      try {
+        json = JSON.parse(rawText) as typeof json;
+      } catch {
+        console.error("[/login] Quick-login non-JSON response:", res.status, rawText.slice(0, 300));
+        setErrorMsg(`Quick login returned HTTP ${res.status}.`);
+        return;
+      }
+      if (!res.ok) {
+        console.error("[/login] Quick access failed:", res.status, json);
+        setErrorMsg(json.error?.message ?? `Quick access failed (HTTP ${res.status}).`);
+        return;
+      }
+      if (json.token && typeof window !== "undefined") {
+        window.localStorage.setItem("jaldrishti_auth_token", json.token);
+      }
+      router.push(callbackUrl);
+      router.refresh();
+    } catch (err) {
+      console.error("[/login] Quick access network error:", err);
+      setErrorMsg(
+        `Network error during quick sign-in: ${err instanceof Error ? err.message : "Request failed"}`
+      );
     } finally {
       setSubmitting(false);
     }
@@ -171,9 +227,7 @@ function LoginFormInner() {
                 type="button"
                 disabled={submitting}
                 onClick={() => {
-                  setEmail(op.email);
-                  setPassword("Jaldrishti@2026");
-                  void submitCredentials(op.email, "Jaldrishti@2026");
+                  void submitQuickAccess(op);
                 }}
                 className="min-h-[44px] rounded-control border border-white/15 bg-panel/70 px-3 py-2 text-left hover:border-cyanEnergy transition-colors disabled:opacity-50"
               >

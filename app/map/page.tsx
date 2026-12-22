@@ -10,11 +10,14 @@ import {
   Download,
   Droplets,
   ExternalLink,
+  Globe,
+  Layers,
   Map as MapIcon,
   Radar,
   Search,
   Settings,
   SlidersHorizontal,
+  SplitSquareHorizontal,
   User,
   X,
 } from "lucide-react";
@@ -22,9 +25,16 @@ import { useSession } from "next-auth/react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AuthModal } from "@/components/glass/AuthModal";
+import type {
+  GlobeViewMode,
+  HydroOverlayData,
+  LayerVisibilityFlags,
+  MapRuntimeConfig,
+} from "@/components/map/CesiumGlobe";
 import { CohortRadar } from "@/components/map/CohortRadar";
+import { HistoricalComparisonSlider } from "@/components/map/HistoricalComparisonSlider";
 import type { BasemapMode, MapWaterBodyItem } from "@/components/map/MapExplorer";
 import { MapFiltersDrawer, type MapFiltersState } from "@/components/map/MapFiltersDrawer";
 import { TypeDonutChart } from "@/components/map/TypeDonutChart";
@@ -33,6 +43,14 @@ import { formatCompactInr, formatNumber } from "@/lib/utils";
 
 const MapExplorer = dynamic(
   () => import("@/components/map/MapExplorer").then((m) => m.MapExplorer),
+  {
+    ssr: false,
+    loading: () => <Skeleton className="w-full h-full" />,
+  }
+);
+
+const CesiumGlobe = dynamic(
+  () => import("@/components/map/CesiumGlobe").then((m) => m.CesiumGlobe),
   {
     ssr: false,
     loading: () => <Skeleton className="w-full h-full" />,
@@ -89,6 +107,49 @@ function MapCommandCenterInner() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [clockText, setClockText] = useState("--:-- IST");
 
+  // 3D Cesium + Synchronized 2D MapLibre Intelligence States
+  const [workspaceMode, setWorkspaceMode] = useState<"SPLIT" | "GLOBE_3D" | "MAP_2D">("SPLIT");
+  const [viewMode, setViewMode] = useState<GlobeViewMode>("SATELLITE");
+  const [verticalExaggeration, setVerticalExaggeration] = useState(1.6);
+  const [layerFlags, setLayerFlags] = useState<LayerVisibilityFlags>({
+    catchment: true,
+    cascades: true,
+    encroachment: true,
+    complaints: true,
+  });
+  const [mapConfig, setMapConfig] = useState<MapRuntimeConfig | null>(null);
+  const [hydroData, setHydroData] = useState<HydroOverlayData | null>(null);
+  const [flyTarget, setFlyTarget] = useState<{ lat: number; lng: number; altitudeM?: number } | null>({
+    lat: 9.9252,
+    lng: 78.1198,
+    altitudeM: 22000,
+  });
+  const [historicalOpen, setHistoricalOpen] = useState(false);
+  const autoPickedMaduraiRef = useRef(false);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const res = await fetch("/api/map/config", { cache: "no-store" });
+        if (res.ok) setMapConfig((await res.json()) as MapRuntimeConfig);
+      } catch {
+        // fallback defaults in CesiumGlobe
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (viewMode === "TERRAIN") {
+      setBasemap("TERRAIN");
+      setLayerFlags((f) => ({ ...f, catchment: true, cascades: true }));
+    } else if (viewMode === "INTELLIGENCE") {
+      setBasemap("STANDARD");
+      setLayerFlags({ catchment: true, cascades: true, encroachment: true, complaints: true });
+    } else {
+      setBasemap("SATELLITE");
+    }
+  }, [viewMode]);
+
   useEffect(() => {
     const update = () => {
       setClockText(
@@ -124,7 +185,15 @@ function MapCommandCenterInner() {
           districts?: Array<{ id: string; name: string; state: string }>;
         };
         setItems(json.items ?? []);
-        setDistricts(json.districts ?? []);
+        const dList = json.districts ?? [];
+        setDistricts(dList);
+        if (!f.districtId && !autoPickedMaduraiRef.current) {
+          const madurai = dList.find((d) => d.name.toLowerCase().includes("madurai"));
+          if (madurai) {
+            autoPickedMaduraiRef.current = true;
+            setFilters((prev) => ({ ...prev, districtId: madurai.id }));
+          }
+        }
       }
     } catch {
       // clean empty state handles unpopulated datasets
@@ -151,6 +220,24 @@ function MapCommandCenterInner() {
 
     return () => ac.abort();
   }, [filters, selectedId, basemap, fetchSites, router]);
+
+  useEffect(() => {
+    const qs = new URLSearchParams();
+    if (filters.districtId) qs.set("districtId", filters.districtId);
+    void (async () => {
+      try {
+        const res = await fetch(`/api/gee/hydrosheds?${qs.toString()}`, { cache: "no-store" });
+        if (res.ok) setHydroData((await res.json()) as HydroOverlayData);
+      } catch {
+        // non-fatal overlay refresh
+      }
+    })();
+  }, [filters.districtId]);
+
+  const handleSelectSite = useCallback((site: MapWaterBodyItem) => {
+    setSelectedId(site.id);
+    setFlyTarget({ lat: site.lat, lng: site.lng, altitudeM: 3200 });
+  }, []);
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -258,14 +345,114 @@ function MapCommandCenterInner() {
 
   return (
     <div className="relative h-dvh w-screen overflow-hidden bg-abyss text-inkLight">
-      <div className="absolute inset-0 z-0">
-        <MapExplorer
-          items={filteredItems}
-          selectedId={selectedSite?.id ?? null}
-          basemap={basemap}
-          onBasemapChange={setBasemap}
-          onSelect={(item) => setSelectedId(item.id)}
-        />
+      {/* Dual-Engine Workspace: Cesium 3D Globe + Synchronized MapLibre 2D Companion */}
+      <div className="absolute inset-0 z-0 flex flex-col lg:flex-row">
+        {workspaceMode !== "MAP_2D" ? (
+          <div
+            className={`relative min-w-0 min-h-0 ${
+              workspaceMode === "SPLIT" ? "h-1/2 lg:h-full lg:w-1/2 border-b lg:border-b-0 lg:border-r border-white/15" : "w-full h-full"
+            }`}
+          >
+            <CesiumGlobe
+              items={filteredItems}
+              selectedId={selectedSite?.id ?? null}
+              viewMode={viewMode}
+              verticalExaggeration={verticalExaggeration}
+              mapConfig={mapConfig}
+              hydroData={hydroData}
+              layerFlags={layerFlags}
+              flyTarget={flyTarget}
+              onSelect={handleSelectSite}
+              basemap={basemap}
+            />
+          </div>
+        ) : null}
+
+        {workspaceMode !== "GLOBE_3D" ? (
+          <div
+            className={`relative min-w-0 min-h-0 ${
+              workspaceMode === "SPLIT" ? "h-1/2 lg:h-full lg:w-1/2" : "w-full h-full"
+            }`}
+          >
+            <MapExplorer
+              items={filteredItems}
+              selectedId={selectedSite?.id ?? null}
+              basemap={basemap}
+              onBasemapChange={setBasemap}
+              onSelect={handleSelectSite}
+              hydroData={hydroData}
+              layerFlags={layerFlags}
+              flyTarget={flyTarget}
+            />
+          </div>
+        ) : null}
+      </div>
+
+      {/* Mode Switcher + 3D Terrain Vertical Exaggeration Controls */}
+      <div className="hidden lg:flex items-center gap-2 absolute top-20 left-1/2 -translate-x-1/2 z-30 glass-dark rounded-full px-2.5 py-1.5 font-mono text-[11px]">
+        {(
+          [
+            { id: "SATELLITE", label: "Satellite" },
+            { id: "TERRAIN", label: "3D Terrain" },
+            { id: "INTELLIGENCE", label: "Intelligence" },
+          ] as const
+        ).map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            onClick={() => setViewMode(m.id)}
+            className={`px-3 py-1 rounded-full transition-colors ${
+              viewMode === m.id
+                ? "bg-rechargeLime text-darkText font-bold"
+                : "text-inkMuted hover:text-inkLight"
+            }`}
+          >
+            {m.label}
+          </button>
+        ))}
+
+        {viewMode === "TERRAIN" ? (
+          <label className="flex items-center gap-2 pl-2 border-l border-white/15 text-[10px] text-aqua">
+            <span>Exag {verticalExaggeration.toFixed(1)}x</span>
+            <input
+              type="range"
+              min={1}
+              max={3}
+              step={0.1}
+              value={verticalExaggeration}
+              onChange={(e) => setVerticalExaggeration(Number(e.target.value))}
+              aria-label="Terrain Vertical Exaggeration"
+              className="w-20 accent-rechargeLime"
+            />
+          </label>
+        ) : null}
+
+        <div className="flex items-center gap-1 pl-2 border-l border-white/15">
+          {(
+            [
+              { id: "SPLIT", label: "Split", icon: SplitSquareHorizontal },
+              { id: "GLOBE_3D", label: "3D", icon: Globe },
+              { id: "MAP_2D", label: "2D", icon: Layers },
+            ] as const
+          ).map((w) => {
+            const Icon = w.icon;
+            return (
+              <button
+                key={w.id}
+                type="button"
+                onClick={() => setWorkspaceMode(w.id)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full ${
+                  workspaceMode === w.id
+                    ? "bg-cyanEnergy text-darkText font-semibold"
+                    : "text-inkMuted hover:text-inkLight"
+                }`}
+              >
+                <Icon className="w-3 h-3" />
+                <span>{w.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Top Floating Bar */}
@@ -626,13 +813,9 @@ function MapCommandCenterInner() {
         ) : null}
       </aside>
 
-      {/* Bottom-Left Site Telemetry Card */}
-      {selectedSite ? (
-        <div
-          className={`hidden lg:block absolute bottom-5 z-20 glass-dark rounded-card p-3.5 text-xs font-mono space-y-1 transition-all ${
-            discoverOpen ? "left-[388px]" : "left-24"
-          }`}
-        >
+      {/* Bottom Telemetry Strip integrated cleanly when Discover is collapsed */}
+      {selectedSite && !discoverOpen ? (
+        <div className="hidden lg:block absolute bottom-8 left-24 z-20 glass-dark rounded-card p-3.5 text-xs font-mono space-y-1">
           <p className="text-[10px] uppercase tracking-widest text-aqua">Site Telemetry</p>
           <p className="tabular-metrics text-inkLight">
             {selectedSite.lat.toFixed(5)}, {selectedSite.lng.toFixed(5)}
@@ -641,11 +824,7 @@ function MapCommandCenterInner() {
             Elev:{" "}
             {selectedSite.elevationM !== null && selectedSite.elevationM !== undefined
               ? `${selectedSite.elevationM.toFixed(1)}m`
-              : "DEM pending"}{" "}
-            •{" "}
-            {selectedSite.latestScore
-              ? `${formatNumber(selectedSite.latestScore.rechargeM3Yr)} m3/yr`
-              : `${formatNumber(selectedSite.areaM2)} m2`}
+              : "DEM pending"}
           </p>
         </div>
       ) : null}
@@ -687,7 +866,7 @@ function MapCommandCenterInner() {
           </div>
         </div>
       ) : showKpiStrip ? (
-        <div className="hidden lg:grid grid-cols-6 gap-2.5 absolute bottom-5 left-1/2 -translate-x-1/2 w-[min(760px,calc(100vw-720px))] z-30 glass-dark rounded-panel p-3">
+        <div className="hidden lg:grid grid-cols-6 gap-2.5 absolute bottom-8 left-1/2 -translate-x-1/2 w-[min(760px,calc(100vw-720px))] z-30 glass-dark rounded-panel p-3">
           {[
             { k: "Mapped", v: String(filteredItems.length), c: "text-inkLight" },
             { k: "Recharge", v: `${formatNumber(cohortStats.totalRecharge)}`, c: "text-rechargeLime" },
@@ -707,7 +886,7 @@ function MapCommandCenterInner() {
           ))}
         </div>
       ) : selectedSite ? (
-        <div className="absolute inset-x-3 bottom-20 lg:bottom-5 lg:left-1/2 lg:-translate-x-1/2 lg:w-[min(620px,calc(100vw-720px))] z-30 glass-dark rounded-panel p-3.5 sm:p-4 border border-white/20 flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5">
+        <div className="absolute inset-x-3 bottom-20 lg:bottom-8 lg:left-1/2 lg:-translate-x-1/2 lg:w-[min(620px,calc(100vw-720px))] z-30 glass-dark rounded-panel p-3.5 sm:p-4 border border-white/20 flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5">
           <div className="relative w-full sm:w-28 h-24 rounded-control overflow-hidden shrink-0 border border-white/15">
             <img
               src={photoForType(selectedSite.type)}
@@ -731,8 +910,12 @@ function MapCommandCenterInner() {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="font-mono text-[11px] text-inkMuted truncate">
-              {selectedSite.type} • {selectedSite.districtName}, {selectedSite.state}
+            <p className="font-mono text-[11px] text-inkMuted truncate tabular-metrics">
+              {selectedSite.type} • {selectedSite.districtName} • {selectedSite.lat.toFixed(4)}°N,{" "}
+              {selectedSite.lng.toFixed(4)}°E
+              {selectedSite.elevationM !== null && selectedSite.elevationM !== undefined
+                ? ` • ${selectedSite.elevationM.toFixed(0)}m`
+                : ""}
               {selectedSite.sourceUrl ? (
                 <a
                   href={selectedSite.sourceUrl}
@@ -752,41 +935,67 @@ function MapCommandCenterInner() {
                   : "Pending"}
               </span>
               <span className="text-aqua">
+                Area: {(selectedSite.areaM2 / 10000).toFixed(2)} ha
+              </span>
+              <span className="text-inkLight">
                 {selectedSite.latestScore
-                  ? `${formatNumber(selectedSite.latestScore.rechargeM3Yr)} m3/yr`
+                  ? `${formatNumber(selectedSite.latestScore.rechargeM3Yr)} m3/yr (${formatCompactInr(selectedSite.latestScore.costInr)})`
                   : `${formatNumber(selectedSite.areaM2)} m2`}
               </span>
-              {selectedSite.latestScore ? (
-                <span className="text-inkLight">
-                  {formatCompactInr(selectedSite.latestScore.costInr)} (₹
-                  {selectedSite.latestScore.costPerM3Inr.toFixed(1)}/m3)
-                </span>
-              ) : null}
+              <span className="text-cyanEnergy">
+                NDWI: {selectedSite.lastNdwi !== null && selectedSite.lastNdwi !== undefined ? selectedSite.lastNdwi.toFixed(2) : "—"}
+                {selectedSite.lastSentinelDate ? ` (${selectedSite.lastSentinelDate.slice(0, 10)})` : ""}
+              </span>
+              <span className="rounded-full bg-panel border border-white/15 px-2 py-0.5 text-[9px] text-aqua">
+                {selectedSite.lastSentinelDate ? "OBSERVED_SATELLITE" : "MODELLED_ESTIMATE"}
+              </span>
             </div>
           </div>
 
           <div className="flex sm:flex-col gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setHistoricalOpen(true)}
+              className="min-h-[34px] flex-1 inline-flex items-center justify-center rounded-control border border-rechargeLime/50 bg-panel/80 text-rechargeLime font-mono text-[10px] px-2.5 uppercase hover:bg-panel"
+            >
+              Historical GEE/S2
+            </button>
             <Link
               href={`/waterbody/${selectedSite.id}`}
-              className="min-h-[36px] flex-1 inline-flex items-center justify-center rounded-control bg-rechargeLime text-darkText font-semibold text-[11px] px-3 uppercase"
+              className="min-h-[34px] flex-1 inline-flex items-center justify-center rounded-control bg-rechargeLime text-darkText font-semibold text-[11px] px-3 uppercase"
             >
               Inspect
             </Link>
             <Link
               href={`/validate?waterBodyId=${selectedSite.id}`}
-              className="min-h-[36px] flex-1 inline-flex items-center justify-center rounded-control border border-white/20 text-inkLight font-mono text-[11px] px-3 uppercase hover:border-cyanEnergy"
+              className="min-h-[34px] flex-1 inline-flex items-center justify-center rounded-control border border-white/20 text-inkLight font-mono text-[11px] px-3 uppercase hover:border-cyanEnergy"
             >
               Validate
-            </Link>
-            <Link
-              href={`/pipeline?districtId=${selectedSite.districtId}`}
-              className="min-h-[36px] flex-1 inline-flex items-center justify-center rounded-control border border-cyanEnergy/40 text-cyanEnergy font-mono text-[11px] px-3 uppercase hover:bg-panel"
-            >
-              Pipeline
             </Link>
           </div>
         </div>
       ) : null}
+
+      {/* Persistent Google Maps / Open Datasets Compliance & Attribution Bar */}
+      <footer className="hidden lg:flex items-center justify-between px-4 py-1 absolute bottom-0 inset-x-0 z-20 bg-abyss/85 border-t border-white/10 font-mono text-[10px] text-inkMuted pointer-events-none">
+        <span>
+          © Google Maps Platform • © OpenStreetMap contributors • Copernicus Sentinel-2 • JRC GSW
+          1.4 • WWF HydroSHEDS • NASA POWER • ISRIC SoilGrids
+        </span>
+        <span className="text-aqua">
+          Pilot Center: 9.9252°N, 78.1198°E (Madurai) • Data Tags: OBSERVED_SATELLITE / MODELLED_ESTIMATE
+        </span>
+      </footer>
+
+      <HistoricalComparisonSlider
+        open={historicalOpen}
+        onClose={() => setHistoricalOpen(false)}
+        waterBodyId={selectedSite?.id}
+        siteName={selectedSite?.name ?? "Madurai Pilot Tank Basin"}
+        lat={selectedSite?.lat ?? 9.9252}
+        lng={selectedSite?.lng ?? 78.1198}
+        areaM2={selectedSite?.areaM2 ?? 25000}
+      />
 
       {/* Mobile Bottom Safe-Area Dock */}
       <nav

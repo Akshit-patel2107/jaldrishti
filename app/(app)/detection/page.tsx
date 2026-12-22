@@ -69,13 +69,38 @@ export default function DetectionPage() {
   const [recentJobs, setRecentJobs] = useState<DetectionJobRow[]>([]);
   const [sites, setSites] = useState<WaterBodyRow[]>([]);
   const [enrichingId, setEnrichingId] = useState<string | null>(null);
+  const [operatorUser, setOperatorUser] = useState<{
+    name: string;
+    role: string;
+    email: string;
+  } | null>(null);
+  const [quickSigningIn, setQuickSigningIn] = useState(false);
 
-  const loadJobsAndSites = useCallback(async () => {
+  function authHeaders(): HeadersInit {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (typeof window !== "undefined") {
+      const tok = window.localStorage.getItem("jaldrishti_auth_token");
+      if (tok) headers.Authorization = `Bearer ${tok}`;
+    }
+    return headers;
+  }
+
+  const loadJobsAndSites = useCallback(async (signal?: AbortSignal) => {
     try {
-      const [jobsRes, sitesRes] = await Promise.all([
-        fetch("/api/jobs/scan", { cache: "no-store" }),
-        fetch("/api/waterbodies?pageSize=25", { cache: "no-store" }),
+      const tok =
+        typeof window !== "undefined" ? window.localStorage.getItem("jaldrishti_auth_token") : null;
+      const reqInit: RequestInit = {
+        cache: "no-store",
+        credentials: "include",
+        ...(signal ? { signal } : {}),
+        ...(tok ? { headers: { Authorization: `Bearer ${tok}` } } : {}),
+      };
+      const [jobsRes, sitesRes, meRes] = await Promise.all([
+        fetch("/api/jobs/scan", reqInit),
+        fetch("/api/waterbodies?pageSize=25", reqInit),
+        fetch("/api/auth/me", reqInit),
       ]);
+      if (signal?.aborted) return;
       if (jobsRes.ok) {
         const j = (await jobsRes.json()) as { jobs: DetectionJobRow[] };
         setRecentJobs(j.jobs ?? []);
@@ -84,13 +109,54 @@ export default function DetectionPage() {
         const s = (await sitesRes.json()) as { items: WaterBodyRow[] };
         setSites(s.items ?? []);
       }
-    } catch {
-      // Non-fatal background refresh error
+      if (meRes.ok) {
+        const m = (await meRes.json()) as { user?: { name: string; role: string; email: string } };
+        setOperatorUser(m.user ?? null);
+      } else {
+        setOperatorUser(null);
+      }
+    } catch (err) {
+      if (signal?.aborted || (err instanceof Error && err.name === "AbortError")) return;
+      console.warn("[/detection] Non-fatal initial refresh:", err);
     }
   }, []);
 
+  async function handleQuickOperatorSession() {
+    setQuickSigningIn(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch("/api/auth/quick-login", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: "ADMIN" }),
+      });
+      const json = (await res.json()) as {
+        user?: { name: string; role: string; email: string };
+        token?: string;
+        error?: { message?: string };
+      };
+      if (!res.ok) {
+        setErrorMsg(json.error?.message ?? `Quick sign-in failed (HTTP ${res.status}).`);
+        return;
+      }
+      if (json.token && typeof window !== "undefined") {
+        window.localStorage.setItem("jaldrishti_auth_token", json.token);
+      }
+      setOperatorUser(json.user ?? null);
+      await loadJobsAndSites();
+    } catch (err) {
+      console.error("[/detection] Quick sign-in failed:", err);
+      setErrorMsg("Network error creating local operator session.");
+    } finally {
+      setQuickSigningIn(false);
+    }
+  }
+
   useEffect(() => {
-    void loadJobsAndSites();
+    const ac = new AbortController();
+    void loadJobsAndSites(ac.signal);
+    return () => ac.abort();
   }, [loadJobsAndSites]);
 
   useEffect(() => {
@@ -130,7 +196,8 @@ export default function DetectionPage() {
     try {
       const res = await fetch("/api/districts/resolve", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        headers: authHeaders(),
         body: JSON.stringify({ district: districtInput, state: stateInput }),
       });
       const json = (await res.json()) as {
@@ -139,7 +206,10 @@ export default function DetectionPage() {
         error?: { message?: string };
       };
       if (!res.ok || !json.district) {
-        setErrorMsg(json.error?.message ?? "District boundary lookup failed.");
+        console.error("[/detection] Resolve failed:", res.status, json);
+        setErrorMsg(
+          json.error?.message ?? `District boundary lookup failed (HTTP ${res.status}).`
+        );
         return;
       }
       setResolved(json.district);
@@ -170,12 +240,14 @@ export default function DetectionPage() {
 
       const res = await fetch("/api/jobs/scan", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        headers: authHeaders(),
         body: JSON.stringify(payload),
       });
       const json = (await res.json()) as { jobId?: string; error?: { message?: string } };
       if (!res.ok || !json.jobId) {
-        setErrorMsg(json.error?.message ?? "Failed to queue detection job.");
+        console.error("[/detection] Scan start failed:", res.status, json);
+        setErrorMsg(json.error?.message ?? `Failed to queue detection job (HTTP ${res.status}).`);
         return;
       }
       setActiveJobId(json.jobId);
@@ -190,7 +262,11 @@ export default function DetectionPage() {
     setEnrichingId(id);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/waterbodies/${id}/enrich`, { method: "POST" });
+      const res = await fetch(`/api/waterbodies/${id}/enrich`, {
+        method: "POST",
+        credentials: "include",
+        headers: authHeaders(),
+      });
       if (!res.ok) {
         const j = (await res.json()) as { error?: { message?: string } };
         setErrorMsg(j.error?.message ?? "Failed to enrich water body.");
@@ -216,6 +292,24 @@ export default function DetectionPage() {
             water bodies from Overpass API, and enrich each site with NASA POWER, ISRIC SoilGrids,
             AWS Terrarium D8 catchments, and Sentinel-2 L2A COGs.
           </p>
+        </div>
+
+        <div className="shrink-0">
+          {operatorUser ? (
+            <div className="inline-flex items-center gap-2 rounded-full border border-rechargeLime/40 bg-panel/80 px-4 py-2 font-mono text-xs text-rechargeLime">
+              <span>{operatorUser.role}</span>
+              <span className="text-inkLight">• {operatorUser.email}</span>
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={quickSigningIn}
+              onClick={() => void handleQuickOperatorSession()}
+              className="min-h-[44px] inline-flex items-center gap-2 rounded-full bg-rechargeLime text-darkText px-4 font-mono text-xs font-semibold hover:bg-limeDeep disabled:opacity-60"
+            >
+              {quickSigningIn ? "Activating session..." : "Quick Sign In (Local Admin)"}
+            </button>
+          )}
         </div>
       </div>
 

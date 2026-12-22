@@ -113,15 +113,15 @@ export function buildOverpassQuery(bbox: {
   east: number;
 }): string {
   const b = `${bbox.south},${bbox.west},${bbox.north},${bbox.east}`;
-  return `[out:json][timeout:90];
+  return `[out:json][timeout:45];
 (
   nwr["natural"="water"](${b});
   nwr["water"~"pond|tank|reservoir|basin|lake"](${b});
   nwr["historic"~"stepwell|baori|baoli|well"](${b});
-  nwr["man_made"~"reservoir_covered|water_well"](${b});
+  nwr["man_made"="reservoir_covered"](${b});
   nwr["landuse"~"basin|reservoir"](${b});
 );
-out geom tags center;`;
+out geom center;`;
 }
 
 export async function fetchWaterBodiesFromOverpass(
@@ -130,6 +130,7 @@ export async function fetchWaterBodiesFromOverpass(
 ): Promise<ExternalResult<OverpassScanResult>> {
   const endpoints = [
     process.env.OVERPASS_PRIMARY_URL ?? "https://overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
     process.env.OVERPASS_FALLBACK_URL ?? "https://overpass.kumi.systems/api/interpreter",
   ];
 

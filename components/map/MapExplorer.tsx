@@ -6,6 +6,7 @@ import { Compass, Hexagon, Layers, Minus, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 export type BasemapMode = "STANDARD" | "TERRAIN" | "SATELLITE";
+export type ViewWorkspaceMode = "SATELLITE" | "TERRAIN" | "INTELLIGENCE";
 
 export interface MapWaterBodyItem {
   id: string;
@@ -131,17 +132,41 @@ export function MapExplorer({
   basemap,
   onBasemapChange,
   onSelect,
+  hydroData,
+  layerFlags,
+  flyTarget,
 }: {
   items: MapWaterBodyItem[];
   selectedId: string | null;
   basemap: BasemapMode;
   onBasemapChange: (mode: BasemapMode) => void;
   onSelect: (item: MapWaterBodyItem) => void;
+  hydroData?: {
+    drainageGeoJson?: GeoJSON.FeatureCollection;
+    catchmentGeoJson?: GeoJSON.FeatureCollection;
+    encroachmentGeoJson?: GeoJSON.FeatureCollection;
+    complaints?: Array<{
+      id: string;
+      title: string;
+      category: string;
+      status: string;
+      lat: number;
+      lng: number;
+    }>;
+  } | null;
+  layerFlags?: {
+    catchment: boolean;
+    cascades: boolean;
+    encroachment: boolean;
+    complaints: boolean;
+  };
+  flyTarget?: { lat: number; lng: number; altitudeM?: number } | null;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<import("maplibre-gl").Map | null>(null);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
+  const initialFlyTargetRef = useRef(flyTarget);
 
   const [webglError, setWebglError] = useState<string | null>(null);
   const [pitch3d, setPitch3d] = useState(false);
@@ -164,12 +189,17 @@ export function MapExplorer({
         if (cancelled) return;
 
         const first = items[0];
-        const center: [number, number] = first ? [first.lng, first.lat] : [76.2, 26.8];
+        const initTarget = initialFlyTargetRef.current;
+        const center: [number, number] = initTarget
+          ? [initTarget.lng, initTarget.lat]
+          : first
+            ? [first.lng, first.lat]
+            : [78.1198, 9.9252];
 
         const map = new maplibregl.Map({
           container,
           center,
-          zoom: first ? 10.2 : 4.8,
+          zoom: first ? 10.6 : 10.2,
           pitch: pitch3d ? 48 : 0,
           attributionControl: false,
           style: buildBasemapStyle(basemap),
@@ -185,6 +215,76 @@ export function MapExplorer({
 
         map.on("load", () => {
           if (cancelled) return;
+
+          if (layerFlags?.catchment && hydroData?.catchmentGeoJson?.features.length) {
+            map.addSource("hydro-catchments", {
+              type: "geojson",
+              data: hydroData.catchmentGeoJson,
+            });
+            map.addLayer({
+              id: "hydro-catchment-fill",
+              type: "fill",
+              source: "hydro-catchments",
+              paint: { "fill-color": "#38BDF8", "fill-opacity": 0.14 },
+            });
+            map.addLayer({
+              id: "hydro-catchment-line",
+              type: "line",
+              source: "hydro-catchments",
+              paint: { "line-color": "#5EEAD4", "line-width": 1.5, "line-dasharray": [3, 2] },
+            });
+          }
+
+          if (layerFlags?.encroachment && hydroData?.encroachmentGeoJson?.features.length) {
+            map.addSource("hydro-encroach", {
+              type: "geojson",
+              data: hydroData.encroachmentGeoJson,
+            });
+            map.addLayer({
+              id: "hydro-encroach-line",
+              type: "line",
+              source: "hydro-encroach",
+              paint: { "line-color": "#F59E0B", "line-width": 2 },
+            });
+          }
+
+          if (layerFlags?.cascades && hydroData?.drainageGeoJson?.features.length) {
+            map.addSource("hydro-cascades", {
+              type: "geojson",
+              data: hydroData.drainageGeoJson,
+            });
+            map.addLayer({
+              id: "hydro-cascades-line",
+              type: "line",
+              source: "hydro-cascades",
+              paint: { "line-color": "#A3E635", "line-width": 3 },
+            });
+          }
+
+          if (layerFlags?.complaints && hydroData?.complaints?.length) {
+            map.addSource("hydro-complaints", {
+              type: "geojson",
+              data: {
+                type: "FeatureCollection",
+                features: hydroData.complaints.map((c) => ({
+                  type: "Feature",
+                  geometry: { type: "Point", coordinates: [c.lng, c.lat] },
+                  properties: { title: c.title, category: c.category },
+                })),
+              },
+            });
+            map.addLayer({
+              id: "hydro-complaints-pts",
+              type: "circle",
+              source: "hydro-complaints",
+              paint: {
+                "circle-color": "#EF4444",
+                "circle-radius": 6,
+                "circle-stroke-width": 2,
+                "circle-stroke-color": "#FFFFFF",
+              },
+            });
+          }
 
           if (hexGridEnabled && items.length > 0) {
             const hexGeo = buildHexGridGeoJson(items);
@@ -328,7 +428,7 @@ export function MapExplorer({
       mapRef.current?.remove();
       mapRef.current = null;
     };
-  }, [items, basemap, showClusters, hexGridEnabled, pitch3d, selectedId]);
+  }, [items, basemap, showClusters, hexGridEnabled, pitch3d, selectedId, hydroData, layerFlags]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -359,7 +459,7 @@ export function MapExplorer({
       )}
 
       {/* Bottom-Right Controls + PlainGIS Score Legend */}
-      <div className="absolute right-4 bottom-24 lg:bottom-5 z-30 flex flex-col items-end gap-2">
+      <div className="absolute right-4 bottom-24 lg:bottom-8 z-30 flex flex-col items-end gap-2">
         {legendOpen ? (
           <div className="hidden sm:flex items-center gap-3 glass-dark rounded-full px-3.5 py-1.5 text-[10px] font-mono">
             <span className="inline-flex items-center gap-1">

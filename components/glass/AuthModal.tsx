@@ -7,9 +7,9 @@ import { loginSchema } from "@/lib/zod-schemas";
 
 const QUICK_OPERATORS = [
   { label: "Admin Operator", email: "admin@jaldrishti.in", role: "ADMIN" },
-  { label: "Govt Official", email: "official@jaldrishti.in", role: "OFFICIAL" },
+  { label: "Govt Planner", email: "planner@jaldrishti.in", role: "GOVT_PLANNER" },
+  { label: "CSR Funder", email: "csr@jaldrishti.in", role: "CSR_FUNDER" },
   { label: "Field Validator", email: "validator@jaldrishti.in", role: "FIELD_VALIDATOR" },
-  { label: "Citizen Reporter", email: "citizen@jaldrishti.in", role: "CITIZEN" },
 ] as const;
 
 export function AuthModal({
@@ -56,18 +56,73 @@ export function AuthModal({
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(parsed.data),
       });
-      const json = (await res.json()) as { error?: { message?: string } };
-      if (!res.ok) {
-        setErrorMsg(json.error?.message ?? "Authentication failed.");
+      const rawText = await res.text();
+      let json: { error?: { message?: string }; token?: string } = {};
+      try {
+        json = JSON.parse(rawText) as typeof json;
+      } catch {
+        console.error("[AuthModal] Non-JSON response:", res.status, rawText.slice(0, 300));
+        setErrorMsg(`Auth endpoint returned HTTP ${res.status}.`);
         return;
+      }
+      if (!res.ok) {
+        console.error("[AuthModal] Auth failed:", res.status, json);
+        setErrorMsg(json.error?.message ?? `Authentication failed (HTTP ${res.status}).`);
+        return;
+      }
+      if (json.token && typeof window !== "undefined") {
+        window.localStorage.setItem("jaldrishti_auth_token", json.token);
       }
       onClose();
       window.location.reload();
-    } catch {
-      setErrorMsg("Network error while signing in.");
+    } catch (err) {
+      console.error("[AuthModal] Login request failed:", err);
+      setErrorMsg(
+        `Network error while signing in: ${err instanceof Error ? err.message : "Request failed"}`
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleQuickAccess(role: (typeof QUICK_OPERATORS)[number]["role"]) {
+    setErrorMsg(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/quick-login", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role }),
+      });
+      const rawText = await res.text();
+      let json: { error?: { message?: string }; token?: string } = {};
+      try {
+        json = JSON.parse(rawText) as typeof json;
+      } catch {
+        console.error("[AuthModal] Quick-login non-JSON:", res.status, rawText.slice(0, 300));
+        setErrorMsg(`Quick access returned HTTP ${res.status}.`);
+        return;
+      }
+      if (!res.ok) {
+        console.error("[AuthModal] Quick-login failed:", res.status, json);
+        setErrorMsg(json.error?.message ?? `Quick access failed (HTTP ${res.status}).`);
+        return;
+      }
+      if (json.token && typeof window !== "undefined") {
+        window.localStorage.setItem("jaldrishti_auth_token", json.token);
+      }
+      onClose();
+      window.location.reload();
+    } catch (err) {
+      console.error("[AuthModal] Quick-login network error:", err);
+      setErrorMsg(
+        `Network error during quick sign-in: ${err instanceof Error ? err.message : "Request failed"}`
+      );
     } finally {
       setSubmitting(false);
     }
@@ -289,8 +344,7 @@ export function AuthModal({
                 disabled={submitting}
                 onClick={() => {
                   setEmail(op.email);
-                  setPassword("Jaldrishti@2026");
-                  void submitCredentials(op.email, "Jaldrishti@2026");
+                  void handleQuickAccess(op.role);
                 }}
                 className="min-h-[40px] rounded-control border border-white/15 bg-panel/70 px-2.5 py-1.5 text-left hover:border-cyanEnergy transition-colors disabled:opacity-50"
               >

@@ -102,7 +102,19 @@ export async function runDetectionJob(jobId: string): Promise<void> {
       `;
       const row = bboxRows[0];
       if (row && row.south !== null && row.west !== null && row.north !== null && row.east !== null) {
-        scanBbox = { south: row.south, west: row.west, north: row.north, east: row.east };
+        const spanLat = row.north - row.south;
+        const spanLng = row.east - row.west;
+        // Clamp oversized district polygons (>0.45 deg) to focal core so public Overpass avoids XML 504 timeouts
+        if (spanLat > 0.45 || spanLng > 0.45) {
+          scanBbox = {
+            south: Math.max(row.south, districtRecord.centroidLat - 0.2),
+            west: Math.max(row.west, districtRecord.centroidLng - 0.2),
+            north: Math.min(row.north, districtRecord.centroidLat + 0.2),
+            east: Math.min(row.east, districtRecord.centroidLng + 0.2),
+          };
+        } else {
+          scanBbox = { south: row.south, west: row.west, north: row.north, east: row.east };
+        }
       } else {
         scanBbox = {
           south: districtRecord.centroidLat - 0.15,
@@ -111,6 +123,17 @@ export async function runDetectionJob(jobId: string): Promise<void> {
           east: districtRecord.centroidLng + 0.15,
         };
       }
+    }
+
+    if (scanBbox.north - scanBbox.south > 0.45 || scanBbox.east - scanBbox.west > 0.45) {
+      const midLat = (scanBbox.south + scanBbox.north) / 2;
+      const midLng = (scanBbox.west + scanBbox.east) / 2;
+      scanBbox = {
+        south: midLat - 0.2,
+        west: midLng - 0.2,
+        north: midLat + 0.2,
+        east: midLng + 0.2,
+      };
     }
 
     await updateJobProgress(jobId, "OVERPASS_SCAN", {

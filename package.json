@@ -17,6 +17,7 @@
     "db:migrate": "prisma migrate deploy",
     "db:seed": "tsx --env-file=.env prisma/seed.ts",
     "ingest:initial": "tsx --env-file=.env scripts/ingest-initial.ts",
+    "ingest:madurai": "tsx --env-file=.env scripts/ingest-madurai.ts",
     "bootstrap": "powershell -ExecutionPolicy Bypass -File scripts/bootstrap.ps1",
     "postinstall": "prisma generate"
   },
@@ -33,6 +34,7 @@
     "@turf/turf": "7.2.0",
     "@types/pg": "^8.23.1",
     "bcryptjs": "2.4.3",
+    "cesium": "^1.148.1",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "framer-motion": "11.18.2",

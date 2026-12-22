@@ -1,63 +1,52 @@
 "use client";
 
+import { motion, useReducedMotion } from "framer-motion";
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Restrained opacity + 12px vertical reveal using IntersectionObserver.
- * Never hides above-the-fold content or conflicts with prefers-reduced-motion.
+ * Scroll-triggered GPU reveal using Framer Motion whileInView.
+ * Preserves immediate visibility when prefers-reduced-motion is active.
  */
 export function Reveal({
   children,
   className,
   delayMs = 0,
+  direction = "up",
 }: {
   children: ReactNode;
   className?: string;
   delayMs?: number;
+  direction?: "up" | "left" | "right" | "none";
 }) {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [shown, setShown] = useState(false);
+  const reduced = useReducedMotion();
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setShown(true);
-      return;
-    }
+  if (reduced) {
+    return <div className={className}>{children}</div>;
+  }
 
-    const el = ref.current;
-    if (!el || typeof IntersectionObserver === "undefined") {
-      setShown(true);
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setShown(true);
-          observer.disconnect();
-        }
-      },
-      { threshold: 0.08, rootMargin: "0px 0px -32px 0px" }
-    );
-
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+  const initialOffset =
+    direction === "up"
+      ? { y: 24, x: 0 }
+      : direction === "left"
+        ? { x: -24, y: 0 }
+        : direction === "right"
+          ? { x: 24, y: 0 }
+          : { x: 0, y: 0 };
 
   return (
-    <div
-      ref={ref}
-      style={delayMs > 0 ? { transitionDelay: `${delayMs}ms` } : undefined}
-      className={cn(
-        "transition-all duration-700 ease-out motion-reduce:transition-none motion-reduce:opacity-100 motion-reduce:translate-y-0",
-        shown ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3",
-        className
-      )}
+    <motion.div
+      initial={{ opacity: 0, ...initialOffset }}
+      whileInView={{ opacity: 1, x: 0, y: 0 }}
+      viewport={{ once: true, amount: 0.14 }}
+      transition={{
+        duration: 0.65,
+        delay: delayMs / 1000,
+        ease: [0.22, 1, 0.36, 1],
+      }}
+      className={cn("will-change-transform", className)}
     >
       {children}
-    </div>
+    </motion.div>
   );
 }

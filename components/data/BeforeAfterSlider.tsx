@@ -1,6 +1,7 @@
 "use client";
 
 import { MoveHorizontal } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
 import Image from "next/image";
 import { useCallback, useRef, useState } from "react";
 
@@ -24,6 +25,7 @@ export function BeforeAfterSlider({
   const [position, setPosition] = useState(50);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
+  const reduced = useReducedMotion();
 
   const clampPct = (val: number) => Math.min(96, Math.max(4, Math.round(val * 10) / 10));
 
@@ -37,7 +39,13 @@ export function BeforeAfterSlider({
   }, []);
 
   return (
-    <figure className="space-y-3">
+    <motion.figure
+      initial={reduced ? false : { opacity: 0, y: 22 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.15 }}
+      transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+      className="space-y-3"
+    >
       <div
         ref={containerRef}
         onPointerDown={(e) => {
@@ -60,7 +68,6 @@ export function BeforeAfterSlider({
         }}
         className="relative w-full aspect-[4/3] sm:aspect-[16/9] max-h-[560px] rounded-panel overflow-hidden border border-[#B9D9CC]/45 shadow-[0_18px_44px_rgba(18,30,27,0.28)] select-none touch-none cursor-ew-resize bg-[#1E2F2A]"
       >
-        {/* Base After Layer */}
         <Image
           src={afterSrc}
           alt={afterAlt}
@@ -70,7 +77,6 @@ export function BeforeAfterSlider({
           className="object-cover object-center pointer-events-none"
         />
 
-        {/* Clipped Before Layer (identical full-bleed geometry prevents image squishing) */}
         <div
           className="absolute inset-0 pointer-events-none"
           style={{ clipPath: `inset(0 ${100 - position}% 0 0)` }}
@@ -85,7 +91,6 @@ export function BeforeAfterSlider({
           />
         </div>
 
-        {/* Crisp Editorial Corner Badges */}
         <span className="pointer-events-none absolute top-3 left-3 sm:top-4 sm:left-4 z-10 max-w-[44%] truncate rounded-full bg-[#1E2F2A]/90 border border-[#E9B94D]/55 px-3 py-1 font-mono text-[10px] sm:text-[11px] uppercase tracking-wider text-[#E9B94D]">
           {beforeLabel}
         </span>
@@ -93,18 +98,16 @@ export function BeforeAfterSlider({
           {afterLabel}
         </span>
 
-        {/* Divider Line & Visual Handle */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-[#FFFFFF] shadow-[0_0_12px_rgba(0,0,0,0.45)]"
           style={{ left: `${position}%` }}
         >
-          <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-[#F5F8F2] border-2 border-[#294C40] flex items-center justify-center text-[#1E2F2A] shadow-lg transition-transform">
+          <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-[#F5F8F2] border-2 border-[#294C40] flex items-center justify-center text-[#1E2F2A] shadow-lg transition-transform hover:scale-105">
             <MoveHorizontal className="w-4 h-4" aria-hidden="true" />
           </div>
         </div>
 
-        {/* Accessible Keyboard & Touch Range Input aligned to Divider Handle */}
         <input
           type="range"
           min={4}
@@ -132,7 +135,6 @@ export function BeforeAfterSlider({
           className="absolute inset-0 z-20 w-full h-full opacity-0 cursor-ew-resize peer"
         />
 
-        {/* Visible Keyboard Focus Ring over Handle */}
         <div
           aria-hidden="true"
           style={{ left: `${position}%` }}
@@ -152,6 +154,6 @@ export function BeforeAfterSlider({
           {caption}
         </figcaption>
       ) : null}
-    </figure>
+    </motion.figure>
   );
 }

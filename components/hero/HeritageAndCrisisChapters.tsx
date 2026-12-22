@@ -1,8 +1,9 @@
 "use client";
 
+import { AnimatePresence, motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
 import { Eye, MapPin, Satellite, ShieldCheck } from "lucide-react";
 import Image from "next/image";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { BeforeAfterSlider } from "@/components/data/BeforeAfterSlider";
 import { Reveal } from "@/components/hero/Reveal";
 import { WorkedExampleSection, type HomepageWaterBodyItem } from "@/components/hero/WorkedExampleSection";
@@ -125,6 +126,15 @@ export function HeritageAndCrisisChapters({
   maduraiItems: HomepageWaterBodyItem[];
 }) {
   const [activeLayerIdx, setActiveLayerIdx] = useState(0);
+  const orbitalWipeRef = useRef<HTMLDivElement | null>(null);
+  const reduced = useReducedMotion();
+
+  const { scrollYProgress: wipeScroll } = useScroll({
+    target: orbitalWipeRef,
+    offset: ["start 85%", "center 40%"],
+  });
+  const clipInsetRight = useTransform(wipeScroll, [0, 1], ["78%", "0%"]);
+  const wipeClipPath = useTransform(clipInsetRight, (r) => `inset(0 ${r} 0 0)`);
 
   const latestObs = overview?.latestObservations?.[0] ?? null;
   const topRec = overview?.topRecommendation ?? null;
@@ -159,17 +169,25 @@ export function HeritageAndCrisisChapters({
             </div>
           </Reveal>
 
-          {/* Clean Responsive Editorial Gallery (No JS Scroll-Jacking Pin) */}
+          {/* Staggered Responsive Editorial Gallery */}
           <div
             role="region"
             aria-label="India's traditional water heritage gallery"
             tabIndex={0}
             className="flex lg:grid lg:grid-cols-5 gap-5 overflow-x-auto lg:overflow-visible snap-x snap-mandatory scrollbar-none pb-2"
           >
-            {HERITAGE_PLATES.map((plate) => (
-              <article
+            {HERITAGE_PLATES.map((plate, index) => (
+              <motion.article
                 key={plate.code}
-                className="snap-center shrink-0 w-[82vw] sm:w-[320px] lg:w-auto rounded-panel bg-[#FFFFFF] border border-[#B9D9CC] overflow-hidden shadow-[0_10px_28px_rgba(30,47,42,0.06)] flex flex-col justify-between transition-transform duration-200 hover:-translate-y-1"
+                initial={reduced ? false : { opacity: 0, y: 24 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.12 }}
+                transition={{
+                  duration: 0.55,
+                  delay: reduced ? 0 : index * 0.08,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                className="group snap-center shrink-0 w-[82vw] sm:w-[320px] lg:w-auto rounded-panel bg-[#FFFFFF] border border-[#B9D9CC] overflow-hidden shadow-[0_10px_28px_rgba(30,47,42,0.06)] flex flex-col justify-between transition-all duration-300 hover:-translate-y-1.5 hover:border-[#398B78] hover:shadow-[0_18px_38px_rgba(30,47,42,0.1)]"
               >
                 <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#344B45]">
                   <Image
@@ -178,11 +196,11 @@ export function HeritageAndCrisisChapters({
                     fill
                     sizes="(max-width: 640px) 82vw, (max-width: 1024px) 320px, 240px"
                     quality={80}
-                    className={
+                    className={`${
                       plate.aspect === "portrait"
                         ? "object-cover object-top"
                         : "object-cover object-center"
-                    }
+                    } transition-transform duration-700 ease-out group-hover:scale-105`}
                   />
                   <span className="absolute top-3 left-3 rounded-full bg-[#1E2F2A]/88 border border-[#B9D9CC]/40 px-3 py-1 font-mono text-[10px] uppercase tracking-wider text-[#E9B94D]">
                     {plate.code}
@@ -204,7 +222,7 @@ export function HeritageAndCrisisChapters({
                     Photo: {plate.attribution}
                   </p>
                 </div>
-              </article>
+              </motion.article>
             ))}
           </div>
         </div>
@@ -249,33 +267,29 @@ export function HeritageAndCrisisChapters({
           />
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-2">
-            <div className="rounded-card bg-[#1E2F2A]/75 border border-[#B9D9CC]/25 p-5 space-y-1.5">
-              <p className="font-mono text-[11px] uppercase tracking-wider text-[#E9B94D]">
-                01 · Clay Siltation
-              </p>
-              <p className="text-sm text-[#E6F0E6] leading-relaxed">
-                Eroded topsoil settles across tank beds, reducing live monsoon volume and sealing
-                natural vertical recharge layers.
-              </p>
-            </div>
-            <div className="rounded-card bg-[#1E2F2A]/75 border border-[#B9D9CC]/25 p-5 space-y-1.5">
-              <p className="font-mono text-[11px] uppercase tracking-wider text-[#E9B94D]">
-                02 · Blocked Supply Channels
-              </p>
-              <p className="text-sm text-[#E6F0E6] leading-relaxed">
-                Urban construction across feeder kalvais isolates downstream kanmais even during
-                above-average rainfall years.
-              </p>
-            </div>
-            <div className="rounded-card bg-[#1E2F2A]/75 border border-[#B9D9CC]/25 p-5 space-y-1.5">
-              <p className="font-mono text-[11px] uppercase tracking-wider text-[#E9B94D]">
-                03 · Missing Baseline Evidence
-              </p>
-              <p className="text-sm text-[#E6F0E6] leading-relaxed">
-                Without dated satellite and ground records before desilting starts, outcomes remain
-                impossible to audit later.
-              </p>
-            </div>
+            {[
+              {
+                title: "01 · Clay Siltation",
+                text: "Eroded topsoil settles across tank beds, reducing live monsoon volume and sealing natural vertical recharge layers.",
+              },
+              {
+                title: "02 · Blocked Supply Channels",
+                text: "Urban construction across feeder kalvais isolates downstream kanmais even during above-average rainfall years.",
+              },
+              {
+                title: "03 · Missing Baseline Evidence",
+                text: "Without dated satellite and ground records before desilting starts, outcomes remain impossible to audit later.",
+              },
+            ].map((card, i) => (
+              <Reveal key={card.title} delayMs={i * 90}>
+                <div className="h-full rounded-card bg-[#1E2F2A]/75 border border-[#B9D9CC]/25 p-5 space-y-1.5 hover:border-[#E9B94D]/45 transition-colors">
+                  <p className="font-mono text-[11px] uppercase tracking-wider text-[#E9B94D]">
+                    {card.title}
+                  </p>
+                  <p className="text-sm text-[#E6F0E6] leading-relaxed">{card.text}</p>
+                </div>
+              </Reveal>
+            ))}
           </div>
         </div>
       </section>
@@ -283,13 +297,13 @@ export function HeritageAndCrisisChapters({
       {/* DENSE WORKED CASE STUDY — ONE TANK, ONE JOURNEY */}
       <WorkedExampleSection items={maduraiItems} />
 
-      {/* DENSE SATELLITE INTELLIGENCE LAYER SWITCHER */}
+      {/* DENSE SATELLITE INTELLIGENCE CHAPTER (GROUND-TO-ORBITAL WIPE + LAYER STACK) */}
       <section
         id="intelligence"
         aria-labelledby="intelligence-heading"
         className="bg-[#EDF4EC] text-[#1E2F2A] py-16 sm:py-24 px-4 sm:px-6 lg:px-8 border-b border-[#B9D9CC]"
       >
-        <div className="mx-auto max-w-[1280px] space-y-10">
+        <div className="mx-auto max-w-[1280px] space-y-12">
           <Reveal>
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
               <div className="space-y-3 max-w-2xl">
@@ -300,15 +314,72 @@ export function HeritageAndCrisisChapters({
                   id="intelligence-heading"
                   className="font-serif font-semibold text-3xl sm:text-5xl leading-[1.04]"
                 >
-                  From orbital bands to groundwater yield per rupee.
+                  From ground masonry to orbital telemetry, layer by layer.
                 </h2>
               </div>
               <p className="text-sm sm:text-base text-[#465850] max-w-md leading-relaxed">
-                Switch through the four analytical stages below to inspect how open Sentinel-2
-                imagery, terrain models, and public rate tables align inside Madurai.
+                As you scroll, orbital Sentinel-2 L2A bands sweep across Madurai&apos;s tank
+                polygons; switch layers below to inspect how water masks and D8 catchments drive
+                restoration priority.
               </p>
             </div>
           </Reveal>
+
+          {/* Scroll-Linked Ground -> Orbital Wipe Strip */}
+          <div
+            ref={orbitalWipeRef}
+            className="relative w-full aspect-[16/9] max-h-[420px] rounded-panel overflow-hidden border border-[#B9D9CC] shadow-[0_18px_46px_rgba(30,47,42,0.1)] bg-[#1E2F2A]"
+          >
+            <Image
+              src="/media/madurai-teppakulam.jpg"
+              alt="Ground masonry tank view of Madurai Vandiyur Teppakulam"
+              fill
+              sizes="(max-width: 1280px) 100vw, 1280px"
+              quality={80}
+              className="object-cover"
+            />
+            <motion.div
+              style={reduced ? undefined : { clipPath: wipeClipPath }}
+              className="absolute inset-0 overflow-hidden will-change-[clip-path]"
+            >
+              <Image
+                src="/media/madurai-satellite-esri.jpg"
+                alt="Orbital view of Madurai Vaigai river basin and Vandiyur Kanmai"
+                fill
+                sizes="(max-width: 1280px) 100vw, 1280px"
+                quality={82}
+                className="object-cover"
+              />
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 1600 1000"
+                className="absolute inset-0 w-full h-full pointer-events-none"
+                preserveAspectRatio="xMidYMid slice"
+              >
+                <motion.path
+                  pathLength={1}
+                  strokeDasharray="1"
+                  initial={reduced ? false : { strokeDashoffset: 1, opacity: 0.35 }}
+                  whileInView={{ strokeDashoffset: 0, opacity: 1 }}
+                  viewport={{ once: true, amount: 0.25 }}
+                  transition={{ duration: 1.5, ease: [0.22, 1, 0.36, 1] }}
+                  d="M1160 278 L1382 268 L1395 438 L1215 470 L1146 392 Z M1102 686 L1150 686 L1150 730 L1102 730 Z M665 205 L712 222 L704 345 L678 332 Z"
+                  fill="rgba(57, 139, 120, 0.28)"
+                  stroke="#E9B94D"
+                  strokeWidth="4"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <div
+                aria-hidden="true"
+                className="animate-sentinel-sweep pointer-events-none absolute inset-x-0 top-0 h-12 bg-gradient-to-b from-transparent via-[#5EEAD4]/25 to-transparent border-b border-[#E9B94D]/45"
+              />
+            </motion.div>
+
+            <span className="pointer-events-none absolute bottom-3 left-3 sm:bottom-4 sm:left-4 z-10 rounded-full bg-[#1E2F2A]/90 border border-[#B9D9CC]/40 px-3.5 py-1.5 font-mono text-[10px] sm:text-[11px] text-[#DCEBDD]">
+              Ground Tank Context -&gt; Sentinel-2 &amp; Esri Orbital Footprint Sweep
+            </span>
+          </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <div className="lg:col-span-5 space-y-3" role="tablist" aria-label="Analytical pipeline layers">
@@ -323,7 +394,7 @@ export function HeritageAndCrisisChapters({
                     onClick={() => setActiveLayerIdx(idx)}
                     className={`w-full text-left rounded-card p-5 border transition-all duration-200 ${
                       active
-                        ? "bg-[#FFFFFF] border-[#398B78] shadow-[0_12px_28px_rgba(30,47,42,0.08)]"
+                        ? "bg-[#FFFFFF] border-[#398B78] shadow-[0_12px_28px_rgba(30,47,42,0.08)] -translate-y-0.5"
                         : "bg-[#F5F8F2] border-[#B9D9CC] hover:border-[#398B78]"
                     }`}
                   >
@@ -363,83 +434,111 @@ export function HeritageAndCrisisChapters({
                   }`}
                 />
 
-                {currentState.overlayStyle === "ndwi" ? (
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 1600 1000"
-                    className="absolute inset-0 w-full h-full pointer-events-none"
-                    preserveAspectRatio="xMidYMid slice"
-                  >
-                    <path
-                      d="M1160 278 L1382 268 L1395 438 L1215 470 L1146 392 Z M1102 686 L1150 686 L1150 730 L1102 730 Z M665 205 L712 222 L704 345 L678 332 Z"
-                      fill="rgba(57, 139, 120, 0.58)"
-                      stroke="#E9B94D"
-                      strokeWidth="3.5"
-                    />
-                  </svg>
-                ) : null}
+                <AnimatePresence mode="wait">
+                  {currentState.overlayStyle === "ndwi" ? (
+                    <motion.svg
+                      key="ndwi"
+                      initial={reduced ? false : { opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.35 }}
+                      aria-hidden="true"
+                      viewBox="0 0 1600 1000"
+                      className="absolute inset-0 w-full h-full pointer-events-none"
+                      preserveAspectRatio="xMidYMid slice"
+                    >
+                      <motion.path
+                        pathLength={1}
+                        strokeDasharray="1"
+                        initial={reduced ? false : { strokeDashoffset: 1 }}
+                        animate={{ strokeDashoffset: 0 }}
+                        transition={{ duration: 0.9, ease: "easeOut" }}
+                        d="M1160 278 L1382 268 L1395 438 L1215 470 L1146 392 Z M1102 686 L1150 686 L1150 730 L1102 730 Z M665 205 L712 222 L704 345 L678 332 Z"
+                        fill="rgba(57, 139, 120, 0.58)"
+                        stroke="#E9B94D"
+                        strokeWidth="3.5"
+                      />
+                    </motion.svg>
+                  ) : currentState.overlayStyle === "catchment" ? (
+                    <motion.svg
+                      key="catchment"
+                      initial={reduced ? false : { opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.35 }}
+                      aria-hidden="true"
+                      viewBox="0 0 1600 1000"
+                      className="absolute inset-0 w-full h-full pointer-events-none"
+                      preserveAspectRatio="xMidYMid slice"
+                    >
+                      <ellipse
+                        cx="1270"
+                        cy="370"
+                        rx="260"
+                        ry="190"
+                        fill="rgba(233, 185, 77, 0.14)"
+                        stroke="#E9B94D"
+                        strokeWidth="3"
+                        strokeDasharray="10 8"
+                        className="animate-hydro-flow"
+                      />
+                      <path
+                        d="M960 210 C1050 280, 1110 315, 1165 340 M1030 560 C1105 510, 1150 470, 1200 445"
+                        fill="none"
+                        stroke="#DCEBDD"
+                        strokeWidth="4"
+                        strokeDasharray="12 6"
+                        className="animate-hydro-flow"
+                      />
+                    </motion.svg>
+                  ) : currentState.overlayStyle === "score" && topRec ? (
+                    <motion.div
+                      key="score"
+                      initial={reduced ? false : { opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 8 }}
+                      transition={{ duration: 0.3 }}
+                      className="absolute bottom-3 left-3 right-3 sm:bottom-4 sm:left-4 sm:right-4 rounded-card bg-[#FFFFFF]/96 border border-[#B9D9CC] p-4 shadow-xl flex flex-wrap items-center justify-between gap-4"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-mono text-[10px] uppercase tracking-wider text-[#276B5B]">
+                          Top Scored Site · {topRec.districtName}, {topRec.state}
+                        </p>
+                        <p className="font-serif text-lg font-semibold text-[#1E2F2A] truncate">
+                          {topRec.name}
+                        </p>
+                        <p className="font-mono text-[11px] text-[#465850]">
+                          {topRec.lat.toFixed(4)}°N, {topRec.lng.toFixed(4)}°E
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-4 font-mono tabular-metrics">
+                        <div>
+                          <p className="text-[10px] uppercase text-[#465850]">Score</p>
+                          <p className="text-base sm:text-lg font-bold text-[#294C40]">
+                            {topRec.compositeScore.toFixed(1)}/100
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] uppercase text-[#465850]">Cost Yield</p>
+                          <p className="text-base sm:text-lg font-bold text-[#276B5B]">
+                            ₹{Math.round(topRec.costPerM3Inr)}/m³
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] uppercase text-[#465850]">Est. Budget</p>
+                          <p className="text-sm font-semibold text-[#1E2F2A]">
+                            {formatCompactInr(topRec.costInr)}
+                          </p>
+                        </div>
+                      </div>
+                    </motion.div>
+                  ) : null}
+                </AnimatePresence>
 
-                {currentState.overlayStyle === "catchment" ? (
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 1600 1000"
-                    className="absolute inset-0 w-full h-full pointer-events-none"
-                    preserveAspectRatio="xMidYMid slice"
-                  >
-                    <ellipse
-                      cx="1270"
-                      cy="370"
-                      rx="260"
-                      ry="190"
-                      fill="rgba(233, 185, 77, 0.14)"
-                      stroke="#E9B94D"
-                      strokeWidth="3"
-                      strokeDasharray="10 8"
-                    />
-                    <path
-                      d="M960 210 C1050 280, 1110 315, 1165 340 M1030 560 C1105 510, 1150 470, 1200 445"
-                      fill="none"
-                      stroke="#DCEBDD"
-                      strokeWidth="4"
-                    />
-                  </svg>
-                ) : null}
-
-                {currentState.overlayStyle === "score" && topRec ? (
-                  <div className="absolute bottom-3 left-3 right-3 sm:bottom-4 sm:left-4 sm:right-4 rounded-card bg-[#FFFFFF]/96 border border-[#B9D9CC] p-4 shadow-xl flex flex-wrap items-center justify-between gap-4">
-                    <div className="min-w-0">
-                      <p className="font-mono text-[10px] uppercase tracking-wider text-[#276B5B]">
-                        Top Scored Site · {topRec.districtName}, {topRec.state}
-                      </p>
-                      <p className="font-serif text-lg font-semibold text-[#1E2F2A] truncate">
-                        {topRec.name}
-                      </p>
-                      <p className="font-mono text-[11px] text-[#465850]">
-                        {topRec.lat.toFixed(4)}°N, {topRec.lng.toFixed(4)}°E
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-4 font-mono tabular-metrics">
-                      <div>
-                        <p className="text-[10px] uppercase text-[#465850]">Score</p>
-                        <p className="text-base sm:text-lg font-bold text-[#294C40]">
-                          {topRec.compositeScore.toFixed(1)}/100
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] uppercase text-[#465850]">Cost Yield</p>
-                        <p className="text-base sm:text-lg font-bold text-[#276B5B]">
-                          ₹{Math.round(topRec.costPerM3Inr)}/m³
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] uppercase text-[#465850]">Est. Budget</p>
-                        <p className="text-sm font-semibold text-[#1E2F2A]">
-                          {formatCompactInr(topRec.costInr)}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                ) : null}
+                <div
+                  aria-hidden="true"
+                  className="animate-sentinel-sweep pointer-events-none absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-transparent via-[#5EEAD4]/20 to-transparent border-b border-[#E9B94D]/40"
+                />
 
                 {latestObs ? (
                   <span className="absolute top-3 left-3 rounded-full bg-[#1E2F2A]/88 border border-[#B9D9CC]/35 px-3 py-1 font-mono text-[10px] text-[#DCEBDD] tabular-metrics">

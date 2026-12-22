@@ -140,7 +140,59 @@
   }
 }
 
+@keyframes kenBurnsSlow {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: scale(1.06) translate3d(-0.6%, -0.4%, 0);
+  }
+}
+
+@keyframes sentinelSweep {
+  0% {
+    transform: translateY(-10%);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.7;
+  }
+  85% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translateY(115%);
+    opacity: 0;
+  }
+}
+
+@keyframes hydroDashFlow {
+  to {
+    stroke-dashoffset: -36;
+  }
+}
+
+.animate-ken-burns {
+  animation: kenBurnsSlow 24s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.animate-sentinel-sweep {
+  animation: sentinelSweep 5.8s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.animate-hydro-flow {
+  animation: hydroDashFlow 2.2s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .animate-ken-burns,
+  .animate-sentinel-sweep,
+  .animate-hydro-flow {
+    animation: none !important;
+    transform: none !important;
+  }
   .glass-hover:hover {
     transform: none !important;
   }

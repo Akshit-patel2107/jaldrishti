@@ -1,5 +1,6 @@
 "use client";
 
+import { motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
 import { ArrowRight, Users } from "lucide-react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
@@ -47,7 +48,15 @@ export function SystemRestorationFooter({
   maduraiItems: MapWaterBodyItem[];
 }) {
   const mapTriggerRef = useRef<HTMLDivElement | null>(null);
+  const closingRef = useRef<HTMLDivElement | null>(null);
   const [shouldLoadMap, setShouldLoadMap] = useState(false);
+  const reduced = useReducedMotion();
+
+  const { scrollYProgress: closingScroll } = useScroll({
+    target: closingRef,
+    offset: ["start end", "end start"],
+  });
+  const closingImgScale = useTransform(closingScroll, [0, 1], [1.0, 1.08]);
 
   useEffect(() => {
     const el = mapTriggerRef.current;
@@ -156,21 +165,23 @@ export function SystemRestorationFooter({
             </Reveal>
 
             <div className="lg:col-span-6">
-              <figure className="rounded-panel overflow-hidden border border-[#B9D9CC] shadow-[0_18px_44px_rgba(30,47,42,0.08)] bg-[#344B45]">
-                <div className="relative aspect-[16/10] w-full">
-                  <Image
-                    src="/media/community-survey.jpg"
-                    alt="Field observer inspecting water flowing over a masonry check dam in Tamil Nadu"
-                    fill
-                    sizes="(max-width: 1024px) 100vw, 620px"
-                    quality={82}
-                    className="object-cover"
-                  />
-                </div>
-                <figcaption className="px-4 py-2.5 bg-[#EDF4EC] border-t border-[#B9D9CC] font-mono text-[11px] text-[#465850]">
-                  Field photograph: Check dam in Shevaroy foothills, Tamil Nadu (Monishasakthi96 · CC BY-SA 4.0)
-                </figcaption>
-              </figure>
+              <Reveal direction="right">
+                <figure className="group rounded-panel overflow-hidden border border-[#B9D9CC] shadow-[0_18px_44px_rgba(30,47,42,0.08)] bg-[#344B45]">
+                  <div className="relative aspect-[16/10] w-full overflow-hidden">
+                    <Image
+                      src="/media/community-survey.jpg"
+                      alt="Field observer inspecting water flowing over a masonry check dam in Tamil Nadu"
+                      fill
+                      sizes="(max-width: 1024px) 100vw, 620px"
+                      quality={82}
+                      className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                    />
+                  </div>
+                  <figcaption className="px-4 py-2.5 bg-[#EDF4EC] border-t border-[#B9D9CC] font-mono text-[11px] text-[#465850]">
+                    Field photograph: Check dam in Shevaroy foothills, Tamil Nadu (Monishasakthi96 · CC BY-SA 4.0)
+                  </figcaption>
+                </figure>
+              </Reveal>
             </div>
           </div>
 
@@ -195,7 +206,13 @@ export function SystemRestorationFooter({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              <div className="rounded-card bg-[#1E2F2A]/85 border border-[#B9D9CC]/25 p-5 space-y-1.5">
+              <motion.div
+                initial={reduced ? false : { opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{ duration: 0.45, delay: 0 }}
+                className="rounded-card bg-[#1E2F2A]/85 border border-[#B9D9CC]/25 p-5 space-y-1.5 hover:border-[#E9B94D]/45 transition-colors"
+              >
                 <p className="font-mono text-[10px] uppercase tracking-wider text-[#E9B94D]">
                   OBSERVED_OSM · REGISTRY
                 </p>
@@ -206,9 +223,15 @@ export function SystemRestorationFooter({
                   />
                 </p>
                 <p className="text-xs text-[#DCEBDD]">Structures indexed in pilot districts</p>
-              </div>
+              </motion.div>
 
-              <div className="rounded-card bg-[#1E2F2A]/85 border border-[#B9D9CC]/25 p-5 space-y-1.5">
+              <motion.div
+                initial={reduced ? false : { opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{ duration: 0.45, delay: 0.08 }}
+                className="rounded-card bg-[#1E2F2A]/85 border border-[#B9D9CC]/25 p-5 space-y-1.5 hover:border-[#E9B94D]/45 transition-colors"
+              >
                 <p className="font-mono text-[10px] uppercase tracking-wider text-[#E9B94D]">
                   MODELLED_ESTIMATE · SCS-CN
                 </p>
@@ -222,9 +245,15 @@ export function SystemRestorationFooter({
                   />
                 </p>
                 <p className="text-xs text-[#DCEBDD]">Estimated annual recharge capacity</p>
-              </div>
+              </motion.div>
 
-              <div className="rounded-card bg-[#1E2F2A]/85 border border-[#B9D9CC]/25 p-5 space-y-1.5">
+              <motion.div
+                initial={reduced ? false : { opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{ duration: 0.45, delay: 0.16 }}
+                className="rounded-card bg-[#1E2F2A]/85 border border-[#B9D9CC]/25 p-5 space-y-1.5 hover:border-[#E9B94D]/45 transition-colors"
+              >
                 <p className="font-mono text-[10px] uppercase tracking-wider text-[#E9B94D]">
                   OBSERVED_SATELLITE · STAC
                 </p>
@@ -235,9 +264,15 @@ export function SystemRestorationFooter({
                   />
                 </p>
                 <p className="text-xs text-[#DCEBDD]">Sites enriched with climate &amp; S2 data</p>
-              </div>
+              </motion.div>
 
-              <div className="rounded-card bg-[#1E2F2A]/85 border border-[#B9D9CC]/25 p-5 space-y-1.5">
+              <motion.div
+                initial={reduced ? false : { opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{ duration: 0.45, delay: 0.24 }}
+                className="rounded-card bg-[#1E2F2A]/85 border border-[#B9D9CC]/25 p-5 space-y-1.5 hover:border-[#E9B94D]/45 transition-colors"
+              >
                 <p className="font-mono text-[10px] uppercase tracking-wider text-[#E9B94D]">
                   MODELLED_RANKING · COHORT
                 </p>
@@ -249,7 +284,7 @@ export function SystemRestorationFooter({
                   />
                 </p>
                 <p className="text-xs text-[#DCEBDD]">Mean composite priority score</p>
-              </div>
+              </motion.div>
             </div>
           </div>
         </div>
@@ -257,15 +292,23 @@ export function SystemRestorationFooter({
 
       {/* PURPOSEFUL FINAL CTA + TRANSPARENT SOURCES FOOTER */}
       <section aria-labelledby="closing-cta-heading" className="bg-[#1E2F2A] text-[#F5F8F2]">
-        <div className="relative py-20 sm:py-28 px-4 sm:px-6 lg:px-8 overflow-hidden">
-          <Image
-            src="/media/stepwell-baoli.jpg"
-            alt="Symmetric stepped stone tiers of Chand Baori stepwell in Abhaneri, Rajasthan"
-            fill
-            sizes="100vw"
-            quality={72}
-            className="object-cover object-center opacity-25 pointer-events-none"
-          />
+        <div
+          ref={closingRef}
+          className="relative py-20 sm:py-28 px-4 sm:px-6 lg:px-8 overflow-hidden"
+        >
+          <motion.div
+            style={reduced ? undefined : { scale: closingImgScale }}
+            className="absolute inset-0 pointer-events-none will-change-transform"
+          >
+            <Image
+              src="/media/stepwell-baoli.jpg"
+              alt="Symmetric stepped stone tiers of Chand Baori stepwell in Abhaneri, Rajasthan"
+              fill
+              sizes="100vw"
+              quality={72}
+              className="object-cover object-center opacity-25"
+            />
+          </motion.div>
           <div
             aria-hidden="true"
             className="absolute inset-0 bg-gradient-to-t from-[#1E2F2A] via-[#1E2F2A]/75 to-[#1E2F2A]/90"

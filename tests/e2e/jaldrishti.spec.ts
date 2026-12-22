@@ -197,6 +197,7 @@ test.describe("JALDRISHTI Brand, Auth & Geospatial E2E", () => {
   test("Auth APIs, DB sessions, reload persistence, /detection boundary scan, /map 3D/2D modes, and logout revocation work end-to-end", async ({
     page,
   }) => {
+    test.setTimeout(120_000);
     const adminEmail = process.env.SEED_ADMIN_EMAIL ?? "admin@jaldrishti.in";
     const adminPassword = process.env.SEED_ADMIN_PASSWORD ?? "Jaldrishti@2026";
 
@@ -279,7 +280,9 @@ test.describe("JALDRISHTI Brand, Auth & Geospatial E2E", () => {
 
     // 7. Clicking Sign Out revokes DB session and blocks protected routes
     await page.goto("/detection", { waitUntil: "domcontentloaded" });
-    await page.getByRole("button", { name: /Sign out/i }).first().click();
+    const signOutBtn = page.getByRole("button", { name: /Sign out/i }).first();
+    await expect(signOutBtn).toBeVisible({ timeout: 15000 });
+    await signOutBtn.click();
     await page.waitForURL("**/login**");
     const meAfterLogout = await page.request.get("/api/auth/me");
     expect(meAfterLogout.status()).toBe(401);

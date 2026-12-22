@@ -1,5 +1,6 @@
 "use client";
 
+import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, CheckCircle2, Clock, Compass, Layers, MapPin, ShieldCheck } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -156,6 +157,7 @@ function selectWorkedCase(items: HomepageWaterBodyItem[]): WorkedCaseData {
 export function WorkedExampleSection({ items }: { items: HomepageWaterBodyItem[] }) {
   const site = selectWorkedCase(items);
   const [thumbFallback, setThumbFallback] = useState(false);
+  const reduced = useReducedMotion();
 
   const thumbUrl =
     !site.isIllustrativeFallback && !thumbFallback
@@ -310,7 +312,13 @@ export function WorkedExampleSection({ items }: { items: HomepageWaterBodyItem[]
           {/* Four Coherent Workflow Chapters */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-[#DCEBDD]">
             {/* 01 DETECTION */}
-            <article className="p-6 space-y-3">
+            <motion.article
+              initial={reduced ? false : { opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.15 }}
+              transition={{ duration: 0.5, delay: 0.04, ease: [0.22, 1, 0.36, 1] }}
+              className="p-6 space-y-3 hover:bg-[#F5F8F2]/55 transition-colors"
+            >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-xs font-semibold text-[#276B5B]">
                   01 · DETECTION
@@ -344,10 +352,16 @@ export function WorkedExampleSection({ items }: { items: HomepageWaterBodyItem[]
                   </dd>
                 </div>
               </dl>
-            </article>
+            </motion.article>
 
             {/* 02 PRIORITISATION */}
-            <article className="p-6 space-y-3">
+            <motion.article
+              initial={reduced ? false : { opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.15 }}
+              transition={{ duration: 0.5, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+              className="p-6 space-y-3 hover:bg-[#F5F8F2]/55 transition-colors"
+            >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-xs font-semibold text-[#276B5B]">
                   02 · PRIORITISATION
@@ -359,6 +373,21 @@ export function WorkedExampleSection({ items }: { items: HomepageWaterBodyItem[]
                   ? `Score ${site.compositeScore.toFixed(1)} / 100`
                   : "Scoring Pending"}
               </h4>
+              {site.compositeScore !== null ? (
+                <div className="h-1.5 w-full rounded-full bg-[#EDF4EC] overflow-hidden">
+                  <motion.div
+                    initial={reduced ? false : { scaleX: 0 }}
+                    whileInView={{ scaleX: 1 }}
+                    viewport={{ once: true, amount: 0.25 }}
+                    transition={{ duration: 0.9, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                    style={{
+                      width: `${Math.min(100, Math.max(4, site.compositeScore))}%`,
+                      transformOrigin: "left",
+                    }}
+                    className="h-full rounded-full bg-[#398B78]"
+                  />
+                </div>
+              ) : null}
               <p className="text-xs sm:text-sm text-[#465850] leading-relaxed">
                 {site.rankInDistrict
                   ? `Ranked #${site.rankInDistrict} in ${site.districtName} by weighted hydrological yield and community reliance.`
@@ -384,10 +413,16 @@ export function WorkedExampleSection({ items }: { items: HomepageWaterBodyItem[]
                   </dd>
                 </div>
               </dl>
-            </article>
+            </motion.article>
 
             {/* 03 ACTION */}
-            <article className="p-6 space-y-3">
+            <motion.article
+              initial={reduced ? false : { opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.15 }}
+              transition={{ duration: 0.5, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              className="p-6 space-y-3 hover:bg-[#F5F8F2]/55 transition-colors"
+            >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-xs font-semibold text-[#8C5A08]">
                   03 · ACTION
@@ -422,10 +457,16 @@ export function WorkedExampleSection({ items }: { items: HomepageWaterBodyItem[]
                     : "0% completed — no restoration claimed."}
                 </li>
               </ul>
-            </article>
+            </motion.article>
 
             {/* 04 VERIFICATION */}
-            <article className="p-6 space-y-3">
+            <motion.article
+              initial={reduced ? false : { opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.15 }}
+              transition={{ duration: 0.5, delay: 0.28, ease: [0.22, 1, 0.36, 1] }}
+              className="p-6 space-y-3 hover:bg-[#F5F8F2]/55 transition-colors"
+            >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-xs font-semibold text-[#276B5B]">
                   04 · VERIFICATION
@@ -462,7 +503,7 @@ export function WorkedExampleSection({ items }: { items: HomepageWaterBodyItem[]
                   </dd>
                 </div>
               </dl>
-            </article>
+            </motion.article>
           </div>
         </div>
       </div>

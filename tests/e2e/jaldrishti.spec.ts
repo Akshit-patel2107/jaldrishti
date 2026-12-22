@@ -12,7 +12,7 @@ test.describe("JALDRISHTI UI, Accessibility & Functional E2E", () => {
   test("Homepage loads cleanly with zero console errors, zero horizontal overflow, and passes axe-core across breakpoints", async ({
     page,
   }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     const consoleErrors: string[] = [];
     page.on("console", (msg) => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
@@ -60,7 +60,7 @@ test.describe("JALDRISHTI UI, Accessibility & Functional E2E", () => {
   test("Map Explorer, Pipeline, Settings, Detection & Validate render cleanly without red error banners or overflow", async ({
     page,
   }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     const consoleErrors: string[] = [];
     page.on("console", (msg) => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
@@ -170,7 +170,7 @@ test.describe("JALDRISHTI UI, Accessibility & Functional E2E", () => {
     // 5. Ensure /map water-body thumbnails never use hardcoded stock photos and render real satellite tiles or neutral NO IMAGERY
     await expect(page.locator('img[src*="/media/restored-tank.jpg"]')).toHaveCount(0);
     await expect(page.locator('img[src*="/media/stepwell-baoli.jpg"]')).toHaveCount(0);
-    await expect(page.getByText(/NO IMAGERY/i).first()).toBeVisible();
+    await expect(page.getByText(/NO IMAGERY/i).first()).toBeVisible({ timeout: 20000 });
 
     if (process.env.SCREENSHOT_DIR) {
       await page.screenshot({

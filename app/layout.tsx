@@ -1,14 +1,15 @@
 import type { Metadata, Viewport } from "next";
-import { Bebas_Neue, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { Fraunces, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 import { AuthProvider } from "@/components/providers/AuthProvider";
+import { SmoothScrollProvider } from "@/components/providers/SmoothScrollProvider";
 import "./globals.css";
 
-const displayFont = Bebas_Neue({
-  weight: "400",
+const serifFont = Fraunces({
   subsets: ["latin"],
-  variable: "--font-display",
+  variable: "--font-serif",
   display: "swap",
+  axes: ["opsz"],
 });
 
 const sansFont = Plus_Jakarta_Sans({
@@ -24,25 +25,27 @@ const monoFont = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "JALDRISHTI — Traditional Water Body Intelligence & Recharge MRV",
+  title: "JALDRISHTI — Traditional Water Heritage & Geospatial Hydro-MRV",
   description:
-    "India-first AI + geospatial intelligence platform for traditional water body restoration, ranked by groundwater recharge impact per rupee with Sentinel-2 MRV verification.",
+    "Reimagining India's traditional water heritage through artificial intelligence, Sentinel-2 satellite intelligence, GIS hydrology, and community participation.",
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#04151B",
+  themeColor: "#344B45",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="en"
-      className={`${displayFont.variable} ${sansFont.variable} ${monoFont.variable}`}
+      className={`${serifFont.variable} ${sansFont.variable} ${monoFont.variable}`}
     >
-      <body className="font-sans bg-abyss text-inkLight antialiased selection:bg-cyanEnergy/30 selection:text-inkLight">
-        <AuthProvider>{children}</AuthProvider>
+      <body className="font-sans bg-[#F5F8F2] text-[#1E2F2A] antialiased selection:bg-[#DCEBDD] selection:text-[#1E2F2A]">
+        <SmoothScrollProvider>
+          <AuthProvider>{children}</AuthProvider>
+        </SmoothScrollProvider>
       </body>
     </html>
   );

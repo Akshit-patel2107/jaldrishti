@@ -86,6 +86,26 @@ function ensureCesiumStylesheet() {
   }
 }
 
+export interface SyncedMapCamera {
+  lat: number;
+  lng: number;
+  zoom: number;
+  bearing: number;
+  source: "2d" | "3d";
+}
+
+function zoomToCesiumAltitudeM(zoom: number, lat: number, viewportHeightPx: number): number {
+  const mPerPx =
+    (156543.03392 * Math.cos((lat * Math.PI) / 180)) / Math.pow(2, Math.max(1, zoom));
+  return Math.max(350, Math.min(350000, mPerPx * Math.max(600, viewportHeightPx)));
+}
+
+function cesiumAltitudeToZoom(altM: number, lat: number, viewportHeightPx: number): number {
+  const mPerPx = altM / Math.max(600, viewportHeightPx);
+  const raw = Math.log2((156543.03392 * Math.cos((lat * Math.PI) / 180)) / Math.max(0.05, mPerPx));
+  return Math.max(2, Math.min(18, raw));
+}
+
 export function CesiumGlobe({
   items,
   selectedId,
@@ -96,6 +116,9 @@ export function CesiumGlobe({
   layerFlags,
   flyTarget,
   onSelect,
+  isSplitMode = false,
+  syncedCamera,
+  onCameraSync,
 }: {
   items: MapWaterBodyItem[];
   selectedId: string | null;
@@ -107,12 +130,18 @@ export function CesiumGlobe({
   flyTarget: { lat: number; lng: number; altitudeM?: number } | null;
   onSelect: (item: MapWaterBodyItem) => void;
   basemap?: BasemapMode;
+  isSplitMode?: boolean;
+  syncedCamera?: SyncedMapCamera | null;
+  onCameraSync?: (cam: SyncedMapCamera) => void;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewerRef = useRef<import("cesium").Viewer | null>(null);
   const cesiumRef = useRef<typeof import("cesium") | null>(null);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
+  const onCameraSyncRef = useRef(onCameraSync);
+  onCameraSyncRef.current = onCameraSync;
+  const syncingFromOutsideRef = useRef(false);
   const itemsRef = useRef(items);
   itemsRef.current = items;
 
@@ -136,23 +165,35 @@ export function CesiumGlobe({
           Cesium.Ion.defaultAccessToken = mapConfig.cesiumIonToken;
         }
 
-        const imageryUrl =
-          viewMode === "TERRAIN"
-            ? "https://tile.opentopomap.org/{z}/{x}/{y}.png"
-            : viewMode === "INTELLIGENCE"
-              ? "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png"
-              : "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
-
-        const imageryProvider = new Cesium.UrlTemplateImageryProvider({
-          url: imageryUrl,
-          maximumLevel: 18,
-          credit:
-            viewMode === "TERRAIN"
-              ? "© OpenTopoMap (CC-BY-SA)"
-              : viewMode === "INTELLIGENCE"
-                ? "© CARTO / OpenStreetMap"
-                : "© Esri World Imagery",
-        });
+        let imageryProvider: import("cesium").ImageryProvider;
+        if (viewMode === "TERRAIN") {
+          imageryProvider = new Cesium.UrlTemplateImageryProvider({
+            url: "https://tile.opentopomap.org/{z}/{x}/{y}.png",
+            tilingScheme: new Cesium.WebMercatorTilingScheme(),
+            maximumLevel: 17,
+            credit: "© OpenTopoMap (CC-BY-SA)",
+          });
+        } else if (viewMode === "INTELLIGENCE") {
+          imageryProvider = new Cesium.UrlTemplateImageryProvider({
+            url: "https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
+            tilingScheme: new Cesium.WebMercatorTilingScheme(),
+            maximumLevel: 18,
+            credit: "© CARTO / OpenStreetMap",
+          });
+        } else {
+          try {
+            imageryProvider = await Cesium.ArcGisMapServerImageryProvider.fromUrl(
+              "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer"
+            );
+          } catch {
+            imageryProvider = new Cesium.UrlTemplateImageryProvider({
+              url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+              tilingScheme: new Cesium.WebMercatorTilingScheme(),
+              maximumLevel: 18,
+              credit: "© Esri World Imagery",
+            });
+          }
+        }
 
         let terrainProvider: import("cesium").TerrainProvider = new Cesium.EllipsoidTerrainProvider();
         if (viewMode === "TERRAIN" && mapConfig?.hasCesiumIonToken && mapConfig.cesiumIonToken) {
@@ -169,7 +210,7 @@ export function CesiumGlobe({
         if (destroyed) return;
 
         const viewer = new Cesium.Viewer(container, {
-          baseLayer: new Cesium.ImageryLayer(imageryProvider),
+          baseLayer: false,
           baseLayerPicker: false,
           geocoder: false,
           homeButton: false,
@@ -180,24 +221,22 @@ export function CesiumGlobe({
           fullscreenButton: false,
           selectionIndicator: false,
           infoBox: false,
+          skyBox: false,
+          skyAtmosphere: false,
           terrainProvider,
           requestRenderMode: false,
         });
 
-        viewer.scene.globe.depthTestAgainstTerrain = viewMode === "TERRAIN";
-        viewer.scene.globe.enableLighting = viewMode === "TERRAIN";
+        viewer.imageryLayers.addImageryProvider(imageryProvider);
+        viewer.scene.globe.show = true;
+        viewer.scene.backgroundColor = Cesium.Color.fromCssColorString("#1E2F2A");
+        viewer.scene.globe.baseColor = Cesium.Color.fromCssColorString("#344B45");
+        viewer.scene.globe.depthTestAgainstTerrain = false;
+        viewer.scene.globe.enableLighting = false;
+        viewer.scene.globe.maximumScreenSpaceError = 2;
+        viewer.scene.globe.material = undefined;
         viewer.scene.verticalExaggeration =
           viewMode === "TERRAIN" ? verticalExaggeration : 1.0;
-
-        if (viewMode === "TERRAIN" && Cesium.Material?.fromType) {
-          try {
-            viewer.scene.globe.material = Cesium.Material.fromType("SlopeRamp", {});
-          } catch {
-            // Optional slope ramp material on supported terrain builds
-          }
-        } else {
-          viewer.scene.globe.material = undefined;
-        }
 
         // Enforce Google Maps Platform Photorealistic 3D Tiles when GOOGLE_MAPS_API_KEY is configured
         if (
@@ -213,33 +252,65 @@ export function CesiumGlobe({
             if (!destroyed) {
               viewer.scene.primitives.add(googleTileset);
               viewer.scene.globe.show = false;
-              setTilesetBadge("GOOGLE PHOTOREALISTIC 3D TILES ACTIVE");
+              setTilesetBadge("GOOGLE PHOTOREALISTIC 3D");
             }
           } catch {
-            setTilesetBadge("OPEN ESRI / OSM 3D FALLBACK ACTIVE");
+            setTilesetBadge("ESRI WORLD IMAGERY 3D");
           }
         } else {
           setTilesetBadge(
             viewMode === "TERRAIN"
-              ? `3D TERRAIN (${verticalExaggeration.toFixed(1)}x) • OPEN FALLBACK`
+              ? `OPENTOPOMAP RELIEF (${verticalExaggeration.toFixed(1)}x)`
               : viewMode === "INTELLIGENCE"
-                ? "INTELLIGENCE 3D OVERLAY"
-                : "OPEN SATELLITE 3D FALLBACK"
+                ? "ANALYTICAL HYDRO-MRV 3D"
+                : "ESRI WORLD IMAGERY 3D"
           );
         }
 
-        // Initial camera centered on Madurai pilot district (9.9252 N, 78.1198 E) looking down across the basin
-        const targetLat = flyTarget?.lat ?? 9.9252;
-        const targetLng = flyTarget?.lng ?? 78.1198;
-        const targetAlt = flyTarget?.altitudeM ?? 13500;
+        // Initial camera centered on Madurai pilot district (9.9252 N, 78.1198 E)
+        const targetLat = syncedCamera?.lat ?? flyTarget?.lat ?? 9.9252;
+        const targetLng = syncedCamera?.lng ?? flyTarget?.lng ?? 78.1198;
+        const targetAlt = syncedCamera
+          ? zoomToCesiumAltitudeM(syncedCamera.zoom, targetLat, container.clientHeight || 800)
+          : flyTarget?.altitudeM ?? 16500;
+        const pitchDeg = isSplitMode ? -89.5 : -70;
         viewer.camera.setView({
-          destination: Cesium.Cartesian3.fromDegrees(targetLng, targetLat - 0.018, targetAlt),
+          destination: Cesium.Cartesian3.fromDegrees(
+            targetLng,
+            isSplitMode ? targetLat : targetLat - 0.015,
+            targetAlt
+          ),
           orientation: {
-            heading: Cesium.Math.toRadians(0),
-            pitch: Cesium.Math.toRadians(-72),
+            heading: Cesium.Math.toRadians(syncedCamera?.bearing ?? 0),
+            pitch: Cesium.Math.toRadians(pitchDeg),
             roll: 0,
           },
         });
+
+        const onMoveEnd = () => {
+          if (syncingFromOutsideRef.current || !onCameraSyncRef.current) return;
+          const carto = viewer.camera.positionCartographic;
+          const latDeg = Cesium.Math.toDegrees(carto.latitude);
+          const lngDeg = Cesium.Math.toDegrees(carto.longitude);
+          const zoomEst = cesiumAltitudeToZoom(
+            carto.height,
+            latDeg,
+            container.clientHeight || 800
+          );
+          onCameraSyncRef.current({
+            lat: latDeg,
+            lng: lngDeg,
+            zoom: zoomEst,
+            bearing: Cesium.Math.toDegrees(viewer.camera.heading),
+            source: "3d",
+          });
+        };
+        viewer.camera.moveEnd.addEventListener(onMoveEnd);
+
+        const ro = new ResizeObserver(() => {
+          if (!viewer.isDestroyed()) viewer.resize();
+        });
+        ro.observe(container);
 
         const handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
         handler.setInputAction((movement: { position: import("cesium").Cartesian2 }) => {
@@ -451,42 +522,73 @@ export function CesiumGlobe({
     if (!viewer || !Cesium || viewer.isDestroyed() || !flyTarget) return;
 
     const alt = flyTarget.altitudeM ?? 2400;
+    syncingFromOutsideRef.current = true;
     viewer.camera.flyTo({
       destination: Cesium.Cartesian3.fromDegrees(
         flyTarget.lng,
-        flyTarget.lat - (alt > 8000 ? 0.018 : 0.005),
+        isSplitMode ? flyTarget.lat : flyTarget.lat - (alt > 8000 ? 0.018 : 0.005),
         alt
       ),
       orientation: {
         heading: Cesium.Math.toRadians(0),
-        pitch: Cesium.Math.toRadians(-68),
+        pitch: Cesium.Math.toRadians(isSplitMode ? -89.5 : -68),
         roll: 0,
       },
-      duration: 1.0,
+      duration: 0.85,
+      complete: () => {
+        syncingFromOutsideRef.current = false;
+      },
     });
-  }, [flyTarget]);
+  }, [flyTarget, isSplitMode]);
+
+  // Follow synced 2D MapLibre pan/zoom
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    const container = containerRef.current;
+    if (!viewer || !Cesium || !container || viewer.isDestroyed() || !syncedCamera) return;
+    if (syncedCamera.source !== "2d") return;
+
+    syncingFromOutsideRef.current = true;
+    const alt = zoomToCesiumAltitudeM(
+      syncedCamera.zoom,
+      syncedCamera.lat,
+      container.clientHeight || 800
+    );
+    viewer.camera.setView({
+      destination: Cesium.Cartesian3.fromDegrees(syncedCamera.lng, syncedCamera.lat, alt),
+      orientation: {
+        heading: Cesium.Math.toRadians(syncedCamera.bearing),
+        pitch: Cesium.Math.toRadians(isSplitMode ? -89.5 : -72),
+        roll: 0,
+      },
+    });
+    setTimeout(() => {
+      syncingFromOutsideRef.current = false;
+    }, 60);
+  }, [syncedCamera, isSplitMode]);
 
   if (webglError) {
     return (
-      <div className="w-full h-full relative bg-deep flex items-center justify-center p-6 text-center">
+      <div className="w-full h-full relative bg-[#344B45] flex items-center justify-center p-6 text-center">
         <img
-          src="/media/satellite-terrain.jpg"
-          alt="Watershed 3D terrain fallback"
-          className="absolute inset-0 w-full h-full object-cover opacity-35"
+          src="/media/madurai-satellite-esri.jpg"
+          alt="Madurai basin satellite imagery"
+          className="absolute inset-0 w-full h-full object-cover opacity-40"
         />
-        <div className="relative z-10 glass-dark rounded-panel p-6 max-w-md space-y-2">
-          <p className="font-mono text-xs uppercase text-amber">3D WebGL Unavailable</p>
-          <p className="text-xs text-inkMuted">{webglError}</p>
+        <div className="relative z-10 doc-forest-surface rounded-panel p-6 max-w-md space-y-2">
+          <p className="font-mono text-xs uppercase text-[#E9B94D]">3D WebGL Unavailable</p>
+          <p className="text-xs text-[#DCEBDD]">{webglError}</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="relative w-full h-full bg-abyss">
+    <div className="relative w-full h-full bg-[#1E2F2A]">
       <div ref={containerRef} className="w-full h-full" aria-label="Cesium 3D Geospatial Globe" />
-      <div className="pointer-events-none absolute top-[128px] right-3 z-20 hidden sm:flex items-center gap-2 rounded-full bg-abyss/80 border border-white/15 px-3 py-1 font-mono text-[10px] text-aqua whitespace-nowrap">
-        <span className="w-2 h-2 rounded-full bg-rechargeLime animate-pulse" />
+      <div className="pointer-events-none absolute top-[128px] left-[400px] z-20 hidden xl:flex items-center gap-2 rounded-full bg-[#1E2F2A]/85 border border-[#B9D9CC]/35 px-3 py-1 font-mono text-[10px] text-[#DCEBDD] whitespace-nowrap">
+        <span className="w-2 h-2 rounded-full bg-[#E9B94D]" />
         <span>{tilesetBadge}</span>
       </div>
     </div>

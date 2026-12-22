@@ -46,7 +46,7 @@ export function GlassCard({
     <div className={cn(glassCardVariants({ variant, interactive, padding }), className)} {...props}>
       {header ? <div className="mb-4">{header}</div> : null}
       <div className="min-w-0">{children}</div>
-      {footer ? <div className="mt-5 pt-4 border-t border-white/10">{footer}</div> : null}
+      {footer ? <div className="mt-5 pt-4 border-t border-[#B9D9CC]">{footer}</div> : null}
     </div>
   );
 }

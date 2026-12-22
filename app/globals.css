@@ -3,38 +3,50 @@
 @tailwind utilities;
 
 :root {
-  --bg-abyss: #04151b;
-  --bg-deep: #07222b;
-  --bg-panel: #0b3240;
-  --teal: #0e4a5c;
-  --teal-mid: #146b80;
-  --cyan-energy: #38bdf8;
-  --aqua: #5eead4;
-  --ice: #7dd3fc;
-  --recharge-lime: #a3e635;
-  --lime-deep: #84cc16;
-  --sandstone: #d97706;
-  --amber: #f59e0b;
-  --warning: #f59e0b;
-  --critical: #ef4444;
-  --success: #22c55e;
-  --ink-light: #f8fafc;
-  --ink-muted: #cbd5e1;
-  --dark-text: #082f49;
+  --bg-primary: #F5F8F2;
+  --bg-secondary: #EDF4EC;
+  --green-soft: #DCEBDD;
+  --green-muted: #B9D9CC;
+  --green-primary: #398B78;
+  --forest-deep: #344B45;
+  --text-primary: #1E2F2A;
+  --text-secondary: #52645C;
+  --accent-warm: #E9B94D;
+  --danger: #D97868;
+  --white: #FFFFFF;
+
+  /* Harmonized platform variables */
+  --bg-abyss: #F5F8F2;
+  --bg-deep: #EDF4EC;
+  --bg-panel: #FFFFFF;
+  --teal: #344B45;
+  --teal-mid: #398B78;
+  --cyan-energy: #398B78;
+  --aqua: #344B45;
+  --ice: #52645C;
+  --recharge-lime: #2E7363;
+  --lime-deep: #245B4E;
+  --sandstone: #C98A1A;
+  --amber: #E9B94D;
+  --warning: #B87A14;
+  --critical: #D97868;
+  --success: #398B78;
+  --ink-light: #1E2F2A;
+  --ink-muted: #52645C;
+  --dark-text: #FFFFFF;
 }
 
 @layer base {
   html {
-    background-color: var(--bg-abyss);
-    color: var(--ink-light);
-    scroll-behavior: smooth;
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
     overflow-x: hidden;
   }
 
   body {
     min-height: 100dvh;
-    background-color: var(--bg-abyss);
-    color: var(--ink-light);
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -44,44 +56,68 @@
   h1,
   h2,
   h3 {
-    scroll-margin-top: 112px;
+    scroll-margin-top: 96px;
   }
 
   *:focus-visible {
-    outline: 2px solid var(--cyan-energy);
+    outline: 2px solid var(--green-primary);
     outline-offset: 2px;
   }
 }
 
 @layer components {
   .glass-dark {
-    background: rgba(8, 28, 36, 0.58);
-    backdrop-filter: blur(22px) saturate(140%);
-    -webkit-backdrop-filter: blur(22px) saturate(140%);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.18),
-      0 24px 64px rgba(0, 0, 0, 0.38);
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--green-muted);
+    color: var(--text-primary);
+    box-shadow: 0 12px 32px rgba(30, 47, 42, 0.06);
   }
 
   .glass-light {
-    background: rgba(255, 255, 255, 0.72);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.65);
-    color: var(--dark-text);
-    box-shadow: 0 20px 48px rgba(4, 21, 27, 0.18);
+    background: var(--bg-secondary);
+    border: 1px solid var(--green-muted);
+    color: var(--text-primary);
+    box-shadow: 0 8px 24px rgba(30, 47, 42, 0.05);
+  }
+
+  .doc-forest-surface {
+    background: rgba(52, 75, 69, 0.94);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(185, 217, 204, 0.28);
+    color: var(--bg-primary);
+    box-shadow: 0 18px 42px rgba(18, 30, 27, 0.22);
+  }
+
+  /* Ensure nested borders & inputs on light calm cards stay crisp and legible */
+  .glass-dark .border-white\/10,
+  .glass-dark .border-white\/15,
+  .glass-dark .border-white\/20 {
+    border-color: #B9D9CC;
+  }
+
+  .glass-dark .bg-abyss\/60,
+  .glass-dark .bg-abyss\/70,
+  .glass-dark .bg-abyss\/80,
+  .glass-dark .bg-panel\/60,
+  .glass-dark .bg-panel\/70,
+  .glass-dark .bg-panel\/80 {
+    background-color: #EDF4EC;
   }
 
   .glass-hover {
     transition:
-      border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
-      transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+      border-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .glass-hover:hover {
-    border-color: rgba(255, 255, 255, 0.35);
-    transform: translateY(-2px);
+    border-color: var(--green-primary);
+    box-shadow: 0 16px 36px rgba(30, 47, 42, 0.09);
+    transform: translateY(-4px);
   }
 
   .tabular-metrics {
@@ -99,39 +135,20 @@
 
 @keyframes kenBurnsSlow {
   0% {
-    transform: scale(1.04) translate3d(0, 0, 0);
+    transform: scale(1) translate3d(0, 0, 0);
   }
   100% {
-    transform: scale(1.12) translate3d(-1.2%, -0.8%, 0);
-  }
-}
-
-@keyframes waterMaskShimmer {
-  0%,
-  100% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
+    transform: scale(1.07) translate3d(-0.8%, -0.5%, 0);
   }
 }
 
 .animate-ken-burns {
-  animation: kenBurnsSlow 24s ease-in-out infinite alternate;
+  animation: kenBurnsSlow 26s ease-in-out infinite alternate;
   will-change: transform;
 }
 
-.water-text-mask {
-  background-size: 160% 160%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: waterMaskShimmer 6s ease-in-out infinite;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .animate-ken-burns,
-  .water-text-mask {
+  .animate-ken-burns {
     animation: none !important;
     transform: none !important;
   }

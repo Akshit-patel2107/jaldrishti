@@ -25,29 +25,17 @@ export function KpiTile({
       className={cn("min-h-[144px] flex flex-col justify-between min-w-0", className)}
     >
       <div className="space-y-2 min-w-0">
-        <span
-          className={cn(
-            "block font-mono text-[11px] uppercase tracking-[0.14em] truncate",
-            variant === "light" ? "text-darkText/75" : "text-aqua"
-          )}
-        >
+        <span className="block font-mono text-[11px] uppercase tracking-[0.14em] truncate text-[#398B78]">
           {label}
         </span>
         {badge ? <div className="max-w-full overflow-hidden">{badge}</div> : null}
       </div>
       <div className="mt-3 min-w-0">
-        <p className="font-display text-4xl sm:text-5xl leading-none tabular-metrics tracking-tight">
+        <p className="font-serif text-3xl sm:text-4xl font-semibold text-[#1E2F2A] leading-none tabular-metrics tracking-tight">
           {value}
         </p>
         {sublabel ? (
-          <p
-            className={cn(
-              "mt-2 font-mono text-xs truncate",
-              variant === "light" ? "text-darkText/75" : "text-inkMuted"
-            )}
-          >
-            {sublabel}
-          </p>
+          <p className="mt-2 font-mono text-xs truncate text-[#52645C]">{sublabel}</p>
         ) : null}
       </div>
     </GlassCard>

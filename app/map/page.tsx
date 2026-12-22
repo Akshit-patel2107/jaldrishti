@@ -13,6 +13,8 @@ import {
   Globe,
   Layers,
   Map as MapIcon,
+  MessageSquareWarning,
+  MoveHorizontal,
   Radar,
   Search,
   Settings,
@@ -32,6 +34,7 @@ import type {
   HydroOverlayData,
   LayerVisibilityFlags,
   MapRuntimeConfig,
+  SyncedMapCamera,
 } from "@/components/map/CesiumGlobe";
 import { CohortRadar } from "@/components/map/CohortRadar";
 import { HistoricalComparisonSlider } from "@/components/map/HistoricalComparisonSlider";
@@ -64,6 +67,7 @@ const RAIL_LINKS = [
   { href: "/detection", label: "Detect", icon: Radar },
   { href: "/pipeline", label: "Pipeline", icon: SlidersHorizontal },
   { href: "/validate", label: "Validate", icon: ClipboardCheck },
+  { href: "/citizen", label: "Citizen", icon: MessageSquareWarning },
   { href: "/settings", label: "Settings", icon: Settings },
 ] as const;
 
@@ -121,7 +125,25 @@ function MapCommandCenterInner() {
     altitudeM: 22000,
   });
   const [historicalOpen, setHistoricalOpen] = useState(false);
+  const [splitPct, setSplitPct] = useState(50);
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
+  const splitDraggingRef = useRef(false);
+  const [syncedCamera, setSyncedCamera] = useState<SyncedMapCamera | null>({
+    lat: 9.9252,
+    lng: 78.1198,
+    zoom: 11.4,
+    bearing: 0,
+    source: "2d",
+  });
   const autoPickedMaduraiRef = useRef(false);
+
+  const handleSplitPointerMove = useCallback((clientX: number) => {
+    const el = splitContainerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const pct = ((clientX - rect.left) / Math.max(1, rect.width)) * 100;
+    setSplitPct(Math.min(82, Math.max(18, pct)));
+  }, []);
 
   useEffect(() => {
     void (async () => {
@@ -362,13 +384,52 @@ function MapCommandCenterInner() {
 
   return (
     <div className="relative h-dvh w-screen overflow-hidden bg-abyss text-inkLight">
-      {/* Dual-Engine Workspace: Cesium 3D Globe + Synchronized MapLibre 2D Companion */}
-      <div className="absolute inset-0 z-0 flex flex-col lg:flex-row">
+      {/* Dual-Engine Workspace: Cesium 3D Globe + Synchronized MapLibre 2D with Draggable Curtain */}
+      <div
+        ref={splitContainerRef}
+        onPointerMove={(e) => {
+          if (splitDraggingRef.current) handleSplitPointerMove(e.clientX);
+        }}
+        onPointerUp={() => {
+          splitDraggingRef.current = false;
+        }}
+        className="absolute inset-0 z-0"
+      >
+        {workspaceMode !== "GLOBE_3D" ? (
+          <div
+            className={
+              workspaceMode === "SPLIT"
+                ? "absolute inset-x-0 bottom-0 h-1/2 lg:h-full lg:inset-0 z-0"
+                : "absolute inset-0 z-0"
+            }
+          >
+            <MapExplorer
+              items={filteredItems}
+              selectedId={selectedSite?.id ?? null}
+              basemap={basemap}
+              onBasemapChange={setBasemap}
+              onSelect={handleSelectSite}
+              hydroData={hydroData}
+              layerFlags={layerFlags}
+              flyTarget={flyTarget}
+              syncedCamera={syncedCamera}
+              onCameraSync={setSyncedCamera}
+            />
+          </div>
+        ) : null}
+
         {workspaceMode !== "MAP_2D" ? (
           <div
-            className={`relative min-w-0 min-h-0 ${
-              workspaceMode === "SPLIT" ? "h-1/2 lg:h-full lg:w-1/2 border-b lg:border-b-0 lg:border-r border-white/15" : "w-full h-full"
-            }`}
+            style={
+              workspaceMode === "SPLIT"
+                ? { clipPath: `inset(0 ${100 - splitPct}% 0 0)` }
+                : undefined
+            }
+            className={
+              workspaceMode === "SPLIT"
+                ? "absolute inset-x-0 top-0 h-1/2 lg:h-full lg:inset-0 z-10 border-b lg:border-b-0 border-[#B9D9CC]"
+                : "absolute inset-0 z-10"
+            }
           >
             <CesiumGlobe
               items={filteredItems}
@@ -381,32 +442,53 @@ function MapCommandCenterInner() {
               flyTarget={flyTarget}
               onSelect={handleSelectSite}
               basemap={basemap}
+              isSplitMode={workspaceMode === "SPLIT"}
+              syncedCamera={syncedCamera}
+              onCameraSync={setSyncedCamera}
             />
           </div>
         ) : null}
 
-        {workspaceMode !== "GLOBE_3D" ? (
-          <div
-            className={`relative min-w-0 min-h-0 ${
-              workspaceMode === "SPLIT" ? "h-1/2 lg:h-full lg:w-1/2" : "w-full h-full"
-            }`}
-          >
-            <MapExplorer
-              items={filteredItems}
-              selectedId={selectedSite?.id ?? null}
-              basemap={basemap}
-              onBasemapChange={setBasemap}
-              onSelect={handleSelectSite}
-              hydroData={hydroData}
-              layerFlags={layerFlags}
-              flyTarget={flyTarget}
-            />
-          </div>
+        {workspaceMode === "SPLIT" ? (
+          <>
+            {/* Desktop Draggable Split Curtain Slider */}
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Adjust 3D Cesium and 2D MapLibre split divider"
+              aria-valuenow={Math.round(splitPct)}
+              aria-valuemin={18}
+              aria-valuemax={82}
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowLeft") setSplitPct((p) => Math.max(18, p - 4));
+                if (e.key === "ArrowRight") setSplitPct((p) => Math.min(82, p + 4));
+              }}
+              onPointerDown={(e) => {
+                splitDraggingRef.current = true;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                handleSplitPointerMove(e.clientX);
+              }}
+              style={{ left: `${splitPct}%` }}
+              className="hidden lg:flex absolute inset-y-0 z-20 -translate-x-1/2 w-5 cursor-ew-resize items-center justify-center group"
+            >
+              <div className="h-full w-0.5 bg-[#FFFFFF] shadow-[0_0_12px_rgba(30,47,42,0.55)]" />
+              <div className="absolute w-9 h-9 rounded-full bg-[#344B45] border-2 border-[#E9B94D] text-[#F5F8F2] shadow-xl flex items-center justify-center group-hover:scale-105 transition-transform">
+                <MoveHorizontal className="w-4 h-4" aria-hidden="true" />
+              </div>
+            </div>
+
+            {/* Aligned Pane Identifier Pills */}
+            <div className="pointer-events-none hidden xl:flex items-center gap-2 absolute top-[128px] right-[352px] z-20 rounded-full bg-[#1E2F2A]/85 border border-[#B9D9CC]/35 px-3 py-1 font-mono text-[10px] text-[#DCEBDD]">
+              <span className="w-2 h-2 rounded-full bg-[#398B78]" />
+              <span>2D MAPLIBRE · ANALYTICAL GIS</span>
+            </div>
+          </>
         ) : null}
       </div>
 
       {/* Mode Switcher + 3D Terrain Vertical Exaggeration Controls */}
-      <div className="hidden lg:flex items-center gap-2 absolute top-20 left-1/2 -translate-x-1/2 z-30 glass-dark rounded-full px-2.5 py-1.5 font-mono text-[11px]">
+      <div className="hidden lg:flex items-center gap-1.5 absolute top-20 left-1/2 -translate-x-1/2 z-30 glass-dark rounded-full px-2.5 py-1.5 font-mono text-[11px] whitespace-nowrap">
         {(
           [
             { id: "SATELLITE", label: "Satellite" },
@@ -418,7 +500,7 @@ function MapCommandCenterInner() {
             key={m.id}
             type="button"
             onClick={() => setViewMode(m.id)}
-            className={`px-3 py-1 rounded-full transition-colors ${
+            className={`px-3 py-1 rounded-full transition-colors whitespace-nowrap ${
               viewMode === m.id
                 ? "bg-rechargeLime text-darkText font-bold"
                 : "text-inkMuted hover:text-inkLight"
@@ -938,7 +1020,7 @@ function MapCommandCenterInner() {
           ))}
         </div>
       ) : selectedSite ? (
-        <div className="absolute inset-x-3 bottom-20 lg:bottom-8 lg:left-1/2 lg:-translate-x-1/2 lg:w-[min(620px,calc(100vw-720px))] z-30 glass-dark rounded-panel p-3.5 sm:p-4 border border-white/20 flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5">
+        <div className="absolute inset-x-3 bottom-20 lg:bottom-8 lg:left-1/2 lg:-translate-x-1/2 lg:w-[min(640px,calc(100vw-650px))] z-30 glass-dark rounded-panel p-3.5 sm:p-4 border border-[#B9D9CC] flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 shadow-xl">
           <WaterBodyThumbnail site={selectedSite} size="md" />
 
           <div className="min-w-0 flex-1 space-y-1">
@@ -1036,12 +1118,12 @@ function MapCommandCenterInner() {
       ) : null}
 
       {/* Persistent Google Maps / Open Datasets Compliance & Attribution Bar */}
-      <footer className="hidden lg:flex items-center justify-between px-4 py-1 absolute bottom-0 inset-x-0 z-20 bg-abyss/85 border-t border-white/10 font-mono text-[10px] text-inkMuted pointer-events-none">
+      <footer className="hidden lg:flex items-center justify-between px-4 py-1 absolute bottom-0 inset-x-0 z-20 bg-[#344B45]/95 border-t border-[#B9D9CC]/25 font-mono text-[10px] text-[#DCEBDD] pointer-events-none">
         <span>
           © Google Maps Platform • © OpenStreetMap contributors • Copernicus Sentinel-2 • JRC GSW
           1.4 • WWF HydroSHEDS • NASA POWER • ISRIC SoilGrids
         </span>
-        <span className="text-aqua">
+        <span className="text-[#E9B94D]">
           Pilot Center: 9.9252°N, 78.1198°E (Madurai) • Data Tags: OBSERVED_SATELLITE / MODELLED_ESTIMATE
         </span>
       </footer>

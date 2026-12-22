@@ -146,6 +146,8 @@ export function MapExplorer({
   hydroData,
   layerFlags,
   flyTarget,
+  syncedCamera,
+  onCameraSync,
 }: {
   items: MapWaterBodyItem[];
   selectedId: string | null;
@@ -173,11 +175,16 @@ export function MapExplorer({
     complaints: boolean;
   };
   flyTarget?: { lat: number; lng: number; altitudeM?: number } | null;
+  syncedCamera?: { lat: number; lng: number; zoom: number; bearing: number; source: "2d" | "3d" } | null;
+  onCameraSync?: (cam: { lat: number; lng: number; zoom: number; bearing: number; source: "2d" | "3d" }) => void;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<import("maplibre-gl").Map | null>(null);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
+  const onCameraSyncRef = useRef(onCameraSync);
+  onCameraSyncRef.current = onCameraSync;
+  const syncingFromOutsideRef = useRef(false);
   const initialFlyTargetRef = useRef(flyTarget);
 
   const [webglError, setWebglError] = useState<string | null>(null);
@@ -218,6 +225,17 @@ export function MapExplorer({
         });
 
         map.on("zoomend", () => setZoomLevel(Math.round(map.getZoom() * 10) / 10));
+        map.on("moveend", () => {
+          if (syncingFromOutsideRef.current || !onCameraSyncRef.current) return;
+          const c = map.getCenter();
+          onCameraSyncRef.current({
+            lat: c.lat,
+            lng: c.lng,
+            zoom: map.getZoom(),
+            bearing: map.getBearing(),
+            source: "2d",
+          });
+        });
 
         map.on("error", (ev) => {
           if (ev?.error && String(ev.error).toLowerCase().includes("webgl")) {
@@ -503,29 +521,51 @@ export function MapExplorer({
     if (selectedId) {
       const found = items.find((i) => i.id === selectedId);
       if (found) {
+        syncingFromOutsideRef.current = true;
         map.flyTo({ center: [found.lng, found.lat], zoom: Math.max(map.getZoom(), 12.8), essential: true });
+        setTimeout(() => {
+          syncingFromOutsideRef.current = false;
+        }, 900);
         return;
       }
     }
     if (flyTarget) {
+      syncingFromOutsideRef.current = true;
       map.flyTo({
         center: [flyTarget.lng, flyTarget.lat],
         zoom: flyTarget.altitudeM && flyTarget.altitudeM < 5000 ? 13.2 : 11.2,
         essential: true,
       });
+      setTimeout(() => {
+        syncingFromOutsideRef.current = false;
+      }, 900);
     }
   }, [selectedId, items, flyTarget]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !syncedCamera || syncedCamera.source !== "3d") return;
+    syncingFromOutsideRef.current = true;
+    map.jumpTo({
+      center: [syncedCamera.lng, syncedCamera.lat],
+      zoom: Math.max(4, Math.min(18, syncedCamera.zoom)),
+      bearing: syncedCamera.bearing,
+    });
+    setTimeout(() => {
+      syncingFromOutsideRef.current = false;
+    }, 60);
+  }, [syncedCamera]);
 
   return (
     <div className="relative w-full h-full">
       {webglError ? (
         <div className="w-full h-full relative">
           <img
-            src="/media/satellite-terrain.jpg"
-            alt="Watershed satellite terrain"
+            src="/media/madurai-satellite-esri.jpg"
+            alt="Madurai basin satellite view"
             className="w-full h-full object-cover opacity-55"
           />
-          <div className="absolute inset-0 bg-abyss/55" />
+          <div className="absolute inset-0 bg-[#1E2F2A]/45" />
         </div>
       ) : (
         <div

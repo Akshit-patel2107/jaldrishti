@@ -17,6 +17,11 @@ test.describe("JALDRISHTI UI, Accessibility & Functional E2E", () => {
     page.on("console", (msg) => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
     });
+    page.on("response", (res) => {
+      if (res.status() >= 400) {
+        console.log("[E2E HTTP >=400]", res.status(), res.url());
+      }
+    });
     page.on("pageerror", (err) => consoleErrors.push(err.message));
 
     for (const vp of VIEWPORTS) {
@@ -29,7 +34,7 @@ test.describe("JALDRISHTI UI, Accessibility & Functional E2E", () => {
       }
       await page.waitForTimeout(800);
 
-      await expect(page.getByRole("heading", { level: 1 })).toContainText("JALDRISHTI");
+      await expect(page.getByRole("heading", { level: 1 })).toContainText(/Water remembers/i);
       const hasHorizontalOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth > window.innerWidth + 1
       );
@@ -64,6 +69,11 @@ test.describe("JALDRISHTI UI, Accessibility & Functional E2E", () => {
     const consoleErrors: string[] = [];
     page.on("console", (msg) => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
+    });
+    page.on("response", (res) => {
+      if (res.status() >= 400) {
+        console.log("[E2E HTTP >=400]", res.status(), res.url());
+      }
     });
     page.on("pageerror", (err) => consoleErrors.push(err.message));
 
@@ -120,6 +130,11 @@ test.describe("JALDRISHTI UI, Accessibility & Functional E2E", () => {
     await page.goto("/settings", { waitUntil: "networkidle" });
     await expect(page.getByText("DESILTATION_PER_M3")).toBeVisible();
     await expect(page.getByText("AVG_SILT_DEPTH_M")).toBeVisible();
+    await expect(page.locator('[role="alert"]:not(#__next-route-announcer__)')).toHaveCount(0);
+
+    // Also verify /citizen alias portal renders cleanly without console errors or red alerts
+    await page.goto("/citizen", { waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(800);
     await expect(page.locator('[role="alert"]:not(#__next-route-announcer__)')).toHaveCount(0);
 
     expect(consoleErrors.filter((e) => e.includes("Hydration"))).toEqual([]);

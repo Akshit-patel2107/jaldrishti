@@ -91,12 +91,12 @@ export function WaterBodyThumbnail({
         className="w-full h-full object-cover"
       />
       <div
-        className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-1 py-0.5 flex items-center justify-between gap-1"
+        className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#1E2F2A]/95 via-[#1E2F2A]/65 to-transparent px-1.5 py-1 flex items-center justify-between gap-1"
       >
         <span
           className={`font-mono leading-none truncate ${
             size === "sm" ? "text-[7px]" : "text-[8px]"
-          } ${isFieldVerified ? "text-rechargeLime font-semibold" : "text-inkLight"}`}
+          } ${isFieldVerified ? "text-[#E9B94D] font-semibold" : "text-white"}`}
         >
           {isFieldVerified ? (
             <span className="inline-flex items-center gap-0.5">
@@ -105,7 +105,7 @@ export function WaterBodyThumbnail({
             </span>
           ) : (
             <span className="inline-flex items-center gap-0.5">
-              <Droplets className="w-2 h-2 inline shrink-0 text-cyanEnergy" />
+              <Droplets className="w-2 h-2 inline shrink-0 text-[#B9D9CC]" />
               {cornerTag}
             </span>
           )}
@@ -115,8 +115,8 @@ export function WaterBodyThumbnail({
         <span
           className={`absolute top-1.5 left-1.5 rounded-full px-2 py-0.5 font-mono text-[8px] font-semibold ${
             isFieldVerified
-              ? "bg-rechargeLime text-darkText"
-              : "bg-abyss/85 border border-white/15 text-aqua"
+              ? "bg-[#E9B94D] text-[#1E2F2A]"
+              : "bg-[#1E2F2A]/85 border border-[#B9D9CC]/40 text-white"
           }`}
         >
           {isFieldVerified ? "FIELD VERIFIED" : site.status}

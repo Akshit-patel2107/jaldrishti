@@ -35,6 +35,7 @@ export interface HydroOverlayData {
 }
 
 export interface LayerVisibilityFlags {
+  boundaries?: boolean;
   catchment: boolean;
   cascades: boolean;
   encroachment: boolean;
@@ -184,8 +185,19 @@ export function CesiumGlobe({
         });
 
         viewer.scene.globe.depthTestAgainstTerrain = viewMode === "TERRAIN";
+        viewer.scene.globe.enableLighting = viewMode === "TERRAIN";
         viewer.scene.verticalExaggeration =
           viewMode === "TERRAIN" ? verticalExaggeration : 1.0;
+
+        if (viewMode === "TERRAIN" && Cesium.Material?.fromType) {
+          try {
+            viewer.scene.globe.material = Cesium.Material.fromType("SlopeRamp", {});
+          } catch {
+            // Optional slope ramp material on supported terrain builds
+          }
+        } else {
+          viewer.scene.globe.material = undefined;
+        }
 
         // Enforce Google Maps Platform Photorealistic 3D Tiles when GOOGLE_MAPS_API_KEY is configured
         if (
@@ -216,15 +228,15 @@ export function CesiumGlobe({
           );
         }
 
-        // Initial camera centered on Madurai pilot district (9.9252 N, 78.1198 E) or target
+        // Initial camera centered on Madurai pilot district (9.9252 N, 78.1198 E) looking down across the basin
         const targetLat = flyTarget?.lat ?? 9.9252;
         const targetLng = flyTarget?.lng ?? 78.1198;
-        const targetAlt = flyTarget?.altitudeM ?? 22000;
+        const targetAlt = flyTarget?.altitudeM ?? 13500;
         viewer.camera.setView({
-          destination: Cesium.Cartesian3.fromDegrees(targetLng, targetLat - 0.045, targetAlt),
+          destination: Cesium.Cartesian3.fromDegrees(targetLng, targetLat - 0.018, targetAlt),
           orientation: {
             heading: Cesium.Math.toRadians(0),
-            pitch: Cesium.Math.toRadians(-46),
+            pitch: Cesium.Math.toRadians(-72),
             roll: 0,
           },
         });
@@ -273,13 +285,41 @@ export function CesiumGlobe({
 
     viewer.entities.removeAll();
 
-    // 1. Water bodies (markers + extruded Intelligence columns when in Intelligence mode)
+    // 1. Water bodies (actual OSM polygon footprints + markers/columns)
     for (const site of items) {
       const score = site.latestScore?.compositeScore ?? 25;
       const isSelected = site.id === selectedId;
       const hexColor =
         score >= 70 ? "#A3E635" : score >= 40 ? "#38BDF8" : "#F59E0B";
       const cesiumColor = Cesium.Color.fromCssColorString(hexColor);
+
+      if (layerFlags.boundaries !== false && site.geometryGeoJson?.type === "Polygon") {
+        const ring = site.geometryGeoJson.coordinates[0];
+        if (ring && ring.length >= 3) {
+          const flatPoly: number[] = [];
+          for (const pt of ring) {
+            if (pt[0] !== undefined && pt[1] !== undefined) flatPoly.push(pt[0], pt[1]);
+          }
+          if (flatPoly.length >= 6) {
+            viewer.entities.add({
+              name: site.name,
+              properties: { waterBodyId: site.id },
+              polygon: {
+                hierarchy: Cesium.Cartesian3.fromDegreesArray(flatPoly),
+                material: cesiumColor.withAlpha(isSelected ? 0.58 : 0.34),
+                outline: true,
+                outlineColor: isSelected ? Cesium.Color.WHITE : cesiumColor,
+                extrudedHeight:
+                  viewMode === "INTELLIGENCE"
+                    ? Math.max(30, score * 4)
+                    : viewMode === "TERRAIN"
+                      ? 18 * verticalExaggeration
+                      : 6,
+              },
+            });
+          }
+        }
+      }
 
       const heightM =
         viewMode === "INTELLIGENCE"
@@ -410,19 +450,19 @@ export function CesiumGlobe({
     const Cesium = cesiumRef.current;
     if (!viewer || !Cesium || viewer.isDestroyed() || !flyTarget) return;
 
-    const alt = flyTarget.altitudeM ?? 4200;
+    const alt = flyTarget.altitudeM ?? 2400;
     viewer.camera.flyTo({
       destination: Cesium.Cartesian3.fromDegrees(
         flyTarget.lng,
-        flyTarget.lat - (alt > 10000 ? 0.04 : 0.012),
+        flyTarget.lat - (alt > 8000 ? 0.018 : 0.005),
         alt
       ),
       orientation: {
         heading: Cesium.Math.toRadians(0),
-        pitch: Cesium.Math.toRadians(-42),
+        pitch: Cesium.Math.toRadians(-68),
         roll: 0,
       },
-      duration: 1.15,
+      duration: 1.0,
     });
   }, [flyTarget]);
 

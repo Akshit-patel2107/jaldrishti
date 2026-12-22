@@ -9,6 +9,8 @@ export interface MapFiltersState {
   minScore: string;
   maxCost: string;
   enrichmentComplete: string;
+  riskLevel?: string;
+  confidence?: string;
 }
 
 export function MapFiltersDrawer({
@@ -162,8 +164,41 @@ export function MapFiltersDrawer({
                 className="w-full min-h-[44px] rounded-control bg-abyss/80 border border-white/15 px-3 text-inkLight"
               >
                 <option value="">All Sites</option>
-                <option value="true">Complete & Scored Only</option>
-                <option value="false">Pending Field Survey</option>
+                <option value="true">Complete Inputs Only</option>
+                <option value="false">Awaiting Field Survey</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="mf-risk" className="block font-mono text-[11px] text-inkMuted mb-1">
+                Encroachment / Risk Level
+              </label>
+              <select
+                id="mf-risk"
+                value={filters.riskLevel ?? ""}
+                onChange={(e) => onChange({ ...filters, riskLevel: e.target.value })}
+                className="w-full min-h-[44px] rounded-control bg-abyss/80 border border-white/15 px-3 text-inkLight"
+              >
+                <option value="">All Risk Tiers</option>
+                <option value="HIGH">High Risk (Encroachment ≥ 20%)</option>
+                <option value="MODERATE">Moderate Risk (5–19%)</option>
+                <option value="LOW">Low Risk (&lt; 5%)</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="mf-confidence" className="block font-mono text-[11px] text-inkMuted mb-1">
+                Scientific Confidence Tag
+              </label>
+              <select
+                id="mf-confidence"
+                value={filters.confidence ?? ""}
+                onChange={(e) => onChange({ ...filters, confidence: e.target.value })}
+                className="w-full min-h-[44px] rounded-control bg-abyss/80 border border-white/15 px-3 text-inkLight"
+              >
+                <option value="">All Confidence Levels</option>
+                <option value="OBSERVED_SATELLITE">OBSERVED_SATELLITE (Sentinel-2 / JRC)</option>
+                <option value="MODELLED_ESTIMATE">MODELLED_ESTIMATE (Hydrological Model)</option>
               </select>
             </div>
           </div>

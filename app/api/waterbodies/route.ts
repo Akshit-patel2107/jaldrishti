@@ -56,18 +56,26 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const [rows, districts, recentValidations] = await Promise.all([
-      prisma.waterBody.findMany({
-        where,
-        include: {
-          district: { select: { id: true, name: true, state: true, slug: true } },
-          scoreSnapshots: {
-            take: 1,
-            orderBy: { computedAt: "desc" },
+    const rows = await prisma.waterBody.findMany({
+      where,
+      include: {
+        district: { select: { id: true, name: true, state: true, slug: true } },
+        scoreSnapshots: {
+          take: 1,
+          orderBy: { computedAt: "desc" },
+        },
+        _count: {
+          select: {
+            upstreamLinks: true,
+            downstreamLinks: true,
+            complaints: true,
           },
         },
-        orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
-      }),
+      },
+      orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+    });
+
+    const [districts, recentValidations, geomRows] = await Promise.all([
       prisma.district.findMany({
         select: {
           id: true,
@@ -87,7 +95,25 @@ export async function GET(req: NextRequest) {
           waterBody: { select: { id: true, name: true } },
         },
       }),
+      rows.length > 0
+        ? prisma.$queryRaw<Array<{ id: string; geojson: string | null }>>`
+            SELECT id, ST_AsGeoJSON(geometry) AS geojson
+            FROM "WaterBody"
+            WHERE id = ANY(${rows.map((r) => r.id)}::text[])
+          `
+        : Promise.resolve([]),
     ]);
+
+    const geomById = new Map<string, GeoJSON.Geometry>();
+    for (const g of geomRows) {
+      if (g.geojson) {
+        try {
+          geomById.set(g.id, JSON.parse(g.geojson) as GeoJSON.Geometry);
+        } catch {
+          // ignore malformed geometry string
+        }
+      }
+    }
 
     const enriched = rows
       .map((w) => {
@@ -134,6 +160,17 @@ export async function GET(req: NextRequest) {
           lastNdwi: w.lastNdwi,
           lastNdvi: w.lastNdvi,
           lastWaterSpreadM2: w.lastWaterSpreadM2,
+          jrcHistoricalOccurrencePct: w.jrcHistoricalOccurrencePct,
+          jrcSeasonality: w.jrcSeasonality,
+          geometryGeoJson: geomById.get(w.id) ?? null,
+          confidenceTag:
+            w.lastSentinelSceneId || w.jrcHistoricalOccurrencePct !== null
+              ? ("OBSERVED_SATELLITE" as const)
+              : ("MODELLED_ESTIMATE" as const),
+          cascadeCount: w._count.upstreamLinks + w._count.downstreamLinks,
+          upstreamCount: w._count.upstreamLinks,
+          downstreamCount: w._count.downstreamLinks,
+          complaintCount: w._count.complaints,
           enrichmentComplete: missingFields.length === 0,
           missingFields,
           latestScore: latestScore

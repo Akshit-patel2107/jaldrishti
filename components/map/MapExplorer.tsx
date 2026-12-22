@@ -31,6 +31,14 @@ export interface MapWaterBodyItem {
   lastSentinelDate?: string | null;
   lastNdwi?: number | null;
   lastWaterSpreadM2?: number | null;
+  jrcHistoricalOccurrencePct?: number | null;
+  jrcSeasonality?: number | null;
+  geometryGeoJson?: GeoJSON.Geometry | null;
+  confidenceTag?: "OBSERVED_SATELLITE" | "MODELLED_ESTIMATE" | "DEMO_DATA";
+  cascadeCount?: number;
+  upstreamCount?: number;
+  downstreamCount?: number;
+  complaintCount?: number;
   latestScore: {
     compositeScore: number;
     rechargeM3Yr: number;
@@ -155,6 +163,7 @@ export function MapExplorer({
     }>;
   } | null;
   layerFlags?: {
+    boundaries?: boolean;
     catchment: boolean;
     cascades: boolean;
     encroachment: boolean;
@@ -215,6 +224,61 @@ export function MapExplorer({
 
         map.on("load", () => {
           if (cancelled) return;
+
+          if (layerFlags?.boundaries !== false) {
+            const polyFeatures = items
+              .filter((i) => i.geometryGeoJson && i.geometryGeoJson.type === "Polygon")
+              .map((i) => ({
+                type: "Feature" as const,
+                geometry: i.geometryGeoJson as GeoJSON.Polygon,
+                properties: {
+                  id: i.id,
+                  name: i.name,
+                  score: i.latestScore?.compositeScore ?? -1,
+                  selected: i.id === selectedId ? 1 : 0,
+                },
+              }));
+            if (polyFeatures.length > 0) {
+              map.addSource("waterbody-polygons", {
+                type: "geojson",
+                data: { type: "FeatureCollection", features: polyFeatures },
+              });
+              map.addLayer({
+                id: "waterbody-polygons-fill",
+                type: "fill",
+                source: "waterbody-polygons",
+                paint: {
+                  "fill-color": [
+                    "case",
+                    [">=", ["get", "score"], 70],
+                    "#A3E635",
+                    [">=", ["get", "score"], 40],
+                    "#38BDF8",
+                    [">=", ["get", "score"], 0],
+                    "#F59E0B",
+                    "#0EA5E9",
+                  ],
+                  "fill-opacity": ["case", ["==", ["get", "selected"], 1], 0.55, 0.28],
+                },
+              });
+              map.addLayer({
+                id: "waterbody-polygons-outline",
+                type: "line",
+                source: "waterbody-polygons",
+                paint: {
+                  "line-color": [
+                    "case",
+                    [">=", ["get", "score"], 70],
+                    "#A3E635",
+                    [">=", ["get", "score"], 40],
+                    "#38BDF8",
+                    "#5EEAD4",
+                  ],
+                  "line-width": ["case", ["==", ["get", "selected"], 1], 2.5, 1.2],
+                },
+              });
+            }
+          }
 
           if (layerFlags?.catchment && hydroData?.catchmentGeoJson?.features.length) {
             map.addSource("hydro-catchments", {
@@ -432,12 +496,22 @@ export function MapExplorer({
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !selectedId) return;
-    const found = items.find((i) => i.id === selectedId);
-    if (found) {
-      map.flyTo({ center: [found.lng, found.lat], zoom: Math.max(map.getZoom(), 12.5), essential: true });
+    if (!map) return;
+    if (selectedId) {
+      const found = items.find((i) => i.id === selectedId);
+      if (found) {
+        map.flyTo({ center: [found.lng, found.lat], zoom: Math.max(map.getZoom(), 12.8), essential: true });
+        return;
+      }
     }
-  }, [selectedId, items]);
+    if (flyTarget) {
+      map.flyTo({
+        center: [flyTarget.lng, flyTarget.lat],
+        zoom: flyTarget.altitudeM && flyTarget.altitudeM < 5000 ? 13.2 : 11.2,
+        essential: true,
+      });
+    }
+  }, [selectedId, items, flyTarget]);
 
   return (
     <div className="relative w-full h-full">

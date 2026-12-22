@@ -88,6 +88,8 @@ function MapCommandCenterInner() {
     minScore: searchParams.get("minScore") ?? "",
     maxCost: searchParams.get("maxCost") ?? "",
     enrichmentComplete: searchParams.get("enrichmentComplete") ?? "",
+    riskLevel: searchParams.get("riskLevel") ?? "",
+    confidence: searchParams.get("confidence") ?? "",
   });
   const [basemap, setBasemap] = useState<BasemapMode>(
     (searchParams.get("basemap") as BasemapMode) || "SATELLITE"
@@ -102,6 +104,7 @@ function MapCommandCenterInner() {
   const [discoverOpen, setDiscoverOpen] = useState(true);
   const [analyticsOpen, setAnalyticsOpen] = useState(true);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [layersPanelOpen, setLayersPanelOpen] = useState(false);
   const [radarTab, setRadarTab] = useState<"SITE" | "COHORT">("SITE");
   const [showKpiStrip, setShowKpiStrip] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -112,6 +115,7 @@ function MapCommandCenterInner() {
   const [viewMode, setViewMode] = useState<GlobeViewMode>("SATELLITE");
   const [verticalExaggeration, setVerticalExaggeration] = useState(1.6);
   const [layerFlags, setLayerFlags] = useState<LayerVisibilityFlags>({
+    boundaries: true,
     catchment: true,
     cascades: true,
     encroachment: true,
@@ -236,20 +240,34 @@ function MapCommandCenterInner() {
 
   const handleSelectSite = useCallback((site: MapWaterBodyItem) => {
     setSelectedId(site.id);
-    setFlyTarget({ lat: site.lat, lng: site.lng, altitudeM: 3200 });
+    setFlyTarget({ lat: site.lat, lng: site.lng, altitudeM: 2200 });
   }, []);
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter(
-      (i) =>
-        i.name.toLowerCase().includes(q) ||
-        i.districtName.toLowerCase().includes(q) ||
-        (i.osmId ?? "").toLowerCase().includes(q) ||
-        i.type.toLowerCase().includes(q)
-    );
-  }, [items, searchQuery]);
+    return items.filter((i) => {
+      if (q) {
+        const hit =
+          i.name.toLowerCase().includes(q) ||
+          i.districtName.toLowerCase().includes(q) ||
+          (i.osmId ?? "").toLowerCase().includes(q) ||
+          i.type.toLowerCase().includes(q);
+        if (!hit) return false;
+      }
+      if (filters.riskLevel === "HIGH" && (i.encroachmentPct ?? 0) < 20) return false;
+      if (
+        filters.riskLevel === "MODERATE" &&
+        ((i.encroachmentPct ?? 0) < 5 || (i.encroachmentPct ?? 0) >= 20)
+      ) {
+        return false;
+      }
+      if (filters.riskLevel === "LOW" && (i.encroachmentPct ?? 0) >= 5) return false;
+      if (filters.confidence && (i.confidenceTag ?? "MODELLED_ESTIMATE") !== filters.confidence) {
+        return false;
+      }
+      return true;
+    });
+  }, [items, searchQuery, filters.riskLevel, filters.confidence]);
 
   const selectedSite = useMemo(
     () => filteredItems.find((i) => i.id === selectedId) ?? filteredItems[0] ?? null,
@@ -315,6 +333,8 @@ function MapCommandCenterInner() {
     filters.minScore,
     filters.maxCost,
     filters.enrichmentComplete,
+    filters.riskLevel,
+    filters.confidence,
   ].filter(Boolean).length;
 
   function handleExportCsv() {
@@ -427,12 +447,12 @@ function MapCommandCenterInner() {
           </label>
         ) : null}
 
-        <div className="flex items-center gap-1 pl-2 border-l border-white/15">
+        <div className="relative flex items-center gap-1 pl-2 border-l border-white/15">
           {(
             [
               { id: "SPLIT", label: "Split", icon: SplitSquareHorizontal },
               { id: "GLOBE_3D", label: "3D", icon: Globe },
-              { id: "MAP_2D", label: "2D", icon: Layers },
+              { id: "MAP_2D", label: "2D", icon: MapIcon },
             ] as const
           ).map((w) => {
             const Icon = w.icon;
@@ -452,6 +472,45 @@ function MapCommandCenterInner() {
               </button>
             );
           })}
+
+          <button
+            type="button"
+            aria-label="Toggle GIS Layers Panel"
+            onClick={() => setLayersPanelOpen((v) => !v)}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full ml-1 ${
+              layersPanelOpen ? "bg-rechargeLime text-darkText font-bold" : "text-aqua hover:text-inkLight"
+            }`}
+          >
+            <Layers className="w-3 h-3" />
+            <span>Layers</span>
+          </button>
+
+          {layersPanelOpen ? (
+            <div className="absolute right-0 top-11 w-56 glass-dark rounded-panel p-3 space-y-2 border border-white/20 text-[11px] font-mono z-50">
+              <p className="text-[10px] uppercase tracking-widest text-aqua">Intelligence Layers</p>
+              {(
+                [
+                  { key: "boundaries", label: "Water-Body Boundaries" },
+                  { key: "catchment", label: "D8 Catchment Basins" },
+                  { key: "cascades", label: "Tank Cascade Links" },
+                  { key: "encroachment", label: "Encroachment Buffers" },
+                  { key: "complaints", label: "Citizen Complaints" },
+                ] as const
+              ).map((item) => (
+                <label key={item.key} className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span className="text-inkLight">{item.label}</span>
+                  <input
+                    type="checkbox"
+                    checked={layerFlags[item.key] !== false}
+                    onChange={(e) =>
+                      setLayerFlags((prev) => ({ ...prev, [item.key]: e.target.checked }))
+                    }
+                    className="accent-rechargeLime"
+                  />
+                </label>
+              ))}
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -579,7 +638,7 @@ function MapCommandCenterInner() {
         </nav>
 
         {discoverOpen ? (
-          <div className="pointer-events-auto w-[304px] glass-dark rounded-panel p-4 flex flex-col gap-3 overflow-hidden">
+          <div className="pointer-events-auto w-[272px] glass-dark rounded-panel p-3.5 flex flex-col gap-2.5 overflow-hidden">
             <div className="flex items-center justify-between gap-2">
               <h1 className="font-semibold text-sm text-inkLight">Discover Water Bodies</h1>
               <span className="rounded-full bg-panel border border-cyanEnergy/35 px-2.5 py-0.5 font-mono text-[11px] text-aqua tabular-metrics">
@@ -648,7 +707,7 @@ function MapCommandCenterInner() {
                     <button
                       key={site.id}
                       type="button"
-                      onClick={() => setSelectedId(site.id)}
+                      onClick={() => handleSelectSite(site)}
                       className={`w-full text-left rounded-control p-2.5 flex items-center gap-2.5 border transition-colors ${
                         isSel
                           ? "bg-panel/90 border-rechargeLime/60"
@@ -681,7 +740,7 @@ function MapCommandCenterInner() {
       </aside>
 
       {/* Right Single Cohesive PlainGIS + Network Planner Analytics Card */}
-      <aside className="hidden xl:flex flex-col gap-2 absolute top-24 right-4 z-30 w-[340px] pointer-events-none">
+      <aside className="hidden xl:flex flex-col gap-2 absolute top-24 right-4 z-30 w-[300px] pointer-events-none">
         <div className="pointer-events-auto flex justify-end">
           <button
             type="button"
@@ -927,7 +986,7 @@ function MapCommandCenterInner() {
                 </a>
               ) : null}
             </p>
-            <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px] tabular-metrics pt-0.5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] tabular-metrics pt-0.5">
               <span className="text-rechargeLime">
                 Score:{" "}
                 {selectedSite.latestScore
@@ -935,20 +994,35 @@ function MapCommandCenterInner() {
                   : "Pending"}
               </span>
               <span className="text-aqua">
-                Area: {(selectedSite.areaM2 / 10000).toFixed(2)} ha
+                Area:{" "}
+                {selectedSite.areaM2 > 0
+                  ? `${(selectedSite.areaM2 / 10000).toFixed(2)} ha`
+                  : selectedSite.lastWaterSpreadM2
+                    ? `~${(selectedSite.lastWaterSpreadM2 / 10000).toFixed(2)} ha (S2)`
+                    : "Point OSM"}
               </span>
               <span className="text-inkLight">
                 {selectedSite.latestScore
-                  ? `${formatNumber(selectedSite.latestScore.rechargeM3Yr)} m3/yr (${formatCompactInr(selectedSite.latestScore.costInr)})`
-                  : `${formatNumber(selectedSite.areaM2)} m2`}
+                  ? `+${formatNumber(selectedSite.latestScore.rechargeM3Yr)} m3/yr (${formatCompactInr(selectedSite.latestScore.costInr)})`
+                  : "Awaiting hydro score"}
               </span>
               <span className="text-cyanEnergy">
-                NDWI: {selectedSite.lastNdwi !== null && selectedSite.lastNdwi !== undefined ? selectedSite.lastNdwi.toFixed(2) : "—"}
+                NDWI:{" "}
+                {selectedSite.lastNdwi !== null && selectedSite.lastNdwi !== undefined
+                  ? selectedSite.lastNdwi.toFixed(2)
+                  : "—"}
                 {selectedSite.lastSentinelDate ? ` (${selectedSite.lastSentinelDate.slice(0, 10)})` : ""}
               </span>
               <span className="rounded-full bg-panel border border-white/15 px-2 py-0.5 text-[9px] text-aqua">
-                {selectedSite.lastSentinelDate ? "OBSERVED_SATELLITE" : "MODELLED_ESTIMATE"}
+                {selectedSite.confidenceTag ??
+                  (selectedSite.lastSentinelDate ? "OBSERVED_SATELLITE" : "MODELLED_ESTIMATE")}
               </span>
+              <Link
+                href="/cascade"
+                className="rounded-full bg-abyss/80 border border-rechargeLime/35 px-2 py-0.5 text-[9px] text-rechargeLime hover:bg-panel"
+              >
+                Cascades: ↑{selectedSite.upstreamCount ?? 0} → ↓{selectedSite.downstreamCount ?? 0}
+              </Link>
             </div>
           </div>
 

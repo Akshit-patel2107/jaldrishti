@@ -85,7 +85,17 @@ export function HistoricalComparisonSlider({
           setGsw((await gRes.json()) as GswResponse);
         }
         if (!cancelled && sRes.ok) {
-          setSentinel((await sRes.json()) as SentinelResponse);
+          const sJson = (await sRes.json()) as SentinelResponse;
+          if (!sJson.comparison && waterBodyId) {
+            const liveS2 = await fetch(`/api/gee/sentinel?${qsS2.toString()}&refresh=1`, {
+              cache: "no-store",
+            });
+            if (!cancelled && liveS2.ok) {
+              setSentinel((await liveS2.json()) as SentinelResponse);
+              return;
+            }
+          }
+          setSentinel(sJson);
         }
       } finally {
         if (!cancelled) setLoading(false);

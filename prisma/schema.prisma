@@ -1,0 +1,399 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  ADMIN
+  GOVT_PLANNER
+  CSR_FUNDER
+  FIELD_VALIDATOR
+  VIEWER
+}
+
+enum WaterBodySource {
+  OSM
+  GEOJSON_UPLOAD
+  MANUAL_SURVEY
+}
+
+enum WaterBodyType {
+  BAOLI
+  TANK
+  KUND
+  ERI
+  AHAR
+  POND
+  RESERVOIR
+  OTHER
+}
+
+enum WaterBodyStatus {
+  DETECTED
+  ENRICHED
+  VALIDATED
+  PLANNED
+  RESTORED
+  MONITORING
+}
+
+enum MeasurementKind {
+  GROUNDWATER_DEPTH
+  SILTATION_SURVEY
+  ENCROACHMENT_SURVEY
+  STRUCTURAL_ASSESSMENT
+  COMMUNITY_VALIDATION
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  PARTIAL
+}
+
+enum ValidatorRole {
+  PANCHAYAT
+  NGO
+  SHG
+  GOVT
+  CITIZEN
+}
+
+model User {
+  id                     String                @id @default(cuid())
+  email                  String                @unique
+  passwordHash           String
+  name                   String
+  role                   UserRole              @default(VIEWER)
+  createdAt              DateTime              @default(now()) @db.Timestamptz(6)
+  updatedAt              DateTime              @updatedAt @db.Timestamptz(6)
+  detectionJobs          DetectionJob[]
+  siteMeasurements       SiteMeasurement[]
+  updatedRates           UnitRate[]
+  communityValidations   CommunityValidation[]
+  restorationPlans       RestorationPlan[]
+  mrvCertificates        MrvCertificate[]
+  auditLogs              AuditLog[]
+}
+
+model District {
+  id               String                                  @id @default(cuid())
+  state            String
+  name             String
+  slug             String                                  @unique
+  boundary         Unsupported("geometry(MultiPolygon,4326)")?
+  centroidLat      Float
+  centroidLng      Float
+  osmRelationId    BigInt?
+  createdAt        DateTime                                @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime                                @updatedAt @db.Timestamptz(6)
+  waterBodies      WaterBody[]
+  restorationPlans RestorationPlan[]
+}
+
+model WaterBody {
+  id                    String                            @id @default(cuid())
+  osmId                 String?                           @unique
+  source                WaterBodySource
+  sourceUrl             String
+  name                  String
+  localName             String?
+  type                  WaterBodyType
+  state                 String
+  districtId            String
+  district              District                          @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  block                 String?
+  lat                   Float
+  lng                   Float
+  geometry              Unsupported("geometry(Geometry,4326)")?
+  areaM2                Float
+  catchmentAreaM2       Float?
+  elevationM            Float?
+  slopePct              Float?
+  soilSandPct           Float?
+  soilSiltPct           Float?
+  soilClayPct           Float?
+  soilHsg               String?
+  soilTextureClass      String?
+  rainfallMmYr          Float?
+  rainfallPeriodStart   DateTime?                         @db.Timestamptz(6)
+  rainfallPeriodEnd     DateTime?                         @db.Timestamptz(6)
+  groundwaterDepthPreM  Float?
+  encroachmentPct       Float?
+  siltationPct          Float?
+  structuralCondition   Int?
+  communityDependency   Int?
+  status                WaterBodyStatus                   @default(DETECTED)
+  lastSentinelSceneId   String?
+  lastSentinelDate      DateTime?                         @db.Timestamptz(6)
+  lastNdwi              Float?
+  lastNdvi              Float?
+  lastWaterSpreadM2     Float?
+  provenanceJson        Json
+  createdAt             DateTime                          @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime                          @updatedAt @db.Timestamptz(6)
+  measurements          SiteMeasurement[]
+  observations          WaterIndexObservation[]
+  scoreSnapshots        ScoreSnapshot[]
+  validations           CommunityValidation[]
+  planItems             PlanItem[]
+  monitoringRuns        MonitoringRun[]
+  mrvCertificates       MrvCertificate[]
+
+  @@index([districtId, status, type])
+  @@index([status])
+  @@index([type])
+}
+
+model SiteMeasurement {
+  id              String          @id @default(cuid())
+  waterBodyId     String
+  waterBody       WaterBody       @relation(fields: [waterBodyId], references: [id], onDelete: Cascade)
+  kind            MeasurementKind
+  valueJson       Json
+  source          String
+  measuredAt      DateTime        @db.Timestamptz(6)
+  enteredByUserId String?
+  enteredByUser   User?           @relation(fields: [enteredByUserId], references: [id], onDelete: SetNull)
+  createdAt       DateTime        @default(now()) @db.Timestamptz(6)
+
+  @@index([waterBodyId, kind, measuredAt(sort: Desc)])
+}
+
+model ExternalFetchCache {
+  id          String   @id @default(cuid())
+  provider    String
+  requestKey  String   @unique
+  requestUrl  String
+  statusCode  Int
+  payloadJson Json
+  fetchedAt   DateTime @default(now()) @db.Timestamptz(6)
+  expiresAt   DateTime @db.Timestamptz(6)
+  errorText   String?
+
+  @@index([provider, expiresAt])
+}
+
+model DetectionJob {
+  id                String    @id @default(cuid())
+  requestedByUserId String
+  requestedByUser   User      @relation(fields: [requestedByUserId], references: [id], onDelete: Restrict)
+  scopeJson         Json
+  status            JobStatus @default(QUEUED)
+  stage             String    @default("QUEUED")
+  progressJson      Json
+  statsJson         Json?
+  errorText         String?
+  startedAt         DateTime? @db.Timestamptz(6)
+  finishedAt        DateTime? @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([status, createdAt(sort: Desc)])
+}
+
+model WaterIndexObservation {
+  id                String    @id @default(cuid())
+  waterBodyId       String
+  waterBody         WaterBody @relation(fields: [waterBodyId], references: [id], onDelete: Cascade)
+  provider          String    @default("SENTINEL_2_L2A")
+  sceneId           String
+  acquiredAt        DateTime  @db.Timestamptz(6)
+  cloudCoverPct     Float
+  ndwiMean          Float
+  ndviMean          Float
+  mndwiMean         Float?
+  waterSpreadM2     Float
+  sampleCount       Int
+  processingVersion String
+  assetsJson        Json
+  provenanceJson    Json
+  createdAt         DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@unique([waterBodyId, sceneId])
+  @@index([waterBodyId, acquiredAt(sort: Desc)])
+}
+
+model UnitRate {
+  id              String   @id @default(cuid())
+  code            String
+  label           String
+  unit            String
+  rateInr         Float
+  state           String?
+  effectiveFrom   DateTime @db.Timestamptz(6)
+  sourceCitation  String
+  isActive        Boolean  @default(true)
+  updatedByUserId String?
+  updatedByUser   User?    @relation(fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([code, state, isActive])
+}
+
+model PlanningAssumption {
+  id            String   @id @default(cuid())
+  key           String   @unique
+  valueNumeric  Float
+  unit          String
+  sourceNote    String
+  effectiveFrom DateTime @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(6)
+}
+
+model ScoreSnapshot {
+  id                     String    @id @default(cuid())
+  waterBodyId            String
+  waterBody              WaterBody @relation(fields: [waterBodyId], references: [id], onDelete: Cascade)
+  rechargeM3Yr           Float
+  costInr                Float
+  costPerM3Inr           Float
+  rechargePotentialScore Float
+  costEfficiencyScore    Float
+  feasibilityScore       Float
+  communityScore         Float
+  encroachmentRiskScore  Float
+  compositeScore         Float
+  rankInDistrict         Int
+  explanationJson        Json
+  formulaVersion         String
+  inputsHash             String
+  computedAt             DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([waterBodyId, computedAt(sort: Desc)])
+  @@index([compositeScore(sort: Desc)])
+}
+
+model CommunityValidation {
+  id                   String        @id @default(cuid())
+  waterBodyId          String
+  waterBody            WaterBody     @relation(fields: [waterBodyId], references: [id], onDelete: Cascade)
+  validatorUserId      String
+  validatorUser        User          @relation(fields: [validatorUserId], references: [id], onDelete: Restrict)
+  validatorName        String
+  role                 ValidatorRole
+  lat                  Float
+  lng                  Float
+  gpsAccuracyM         Float
+  photoPath            String
+  photoSha256          String
+  encroachmentFlag     Boolean
+  dependencyFlag       Boolean
+  siltationObservedPct Float?
+  notes                String
+  submittedOfflineAt   DateTime      @db.Timestamptz(6)
+  syncedAt             DateTime      @default(now()) @db.Timestamptz(6)
+  idempotencyKey       String        @unique
+  createdAt            DateTime      @default(now()) @db.Timestamptz(6)
+
+  @@index([waterBodyId, createdAt(sort: Desc)])
+}
+
+model RestorationPlan {
+  id                  String     @id @default(cuid())
+  name                String
+  districtId          String
+  district            District   @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  budgetInr           Float
+  objective           String
+  selectedJson        Json
+  totalCostInr        Float
+  expectedRechargeM3Yr Float
+  weightedCostPerM3Inr Float
+  algorithmVersion    String
+  createdByUserId     String
+  createdByUser       User       @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt           DateTime   @default(now()) @db.Timestamptz(6)
+  items               PlanItem[]
+
+  @@index([districtId, createdAt(sort: Desc)])
+}
+
+model PlanItem {
+  id           String          @id @default(cuid())
+  planId       String
+  plan         RestorationPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  waterBodyId  String
+  waterBody    WaterBody       @relation(fields: [waterBodyId], references: [id], onDelete: Restrict)
+  rank         Int
+  costInr      Float
+  rechargeM3Yr Float
+  score        Float
+
+  @@unique([planId, waterBodyId])
+}
+
+model MonitoringRun {
+  id                         String           @id @default(cuid())
+  waterBodyId                String
+  waterBody                  WaterBody        @relation(fields: [waterBodyId], references: [id], onDelete: Cascade)
+  dateFrom                   DateTime         @db.Timestamptz(6)
+  dateTo                     DateTime         @db.Timestamptz(6)
+  baselineSceneId            String
+  currentSceneId             String
+  deltaNdwi                  Float
+  deltaNdvi                  Float
+  deltaWaterSpreadM2         Float
+  estimatedRechargeDeltaM3Yr Float
+  alertsJson                 Json
+  status                     String
+  provenanceJson             Json
+  createdAt                  DateTime         @default(now()) @db.Timestamptz(6)
+  certificates               MrvCertificate[]
+
+  @@index([waterBodyId, createdAt(sort: Desc)])
+}
+
+model MrvCertificate {
+  id                   String         @id @default(cuid())
+  waterBodyId          String
+  waterBody            WaterBody      @relation(fields: [waterBodyId], references: [id], onDelete: Restrict)
+  monitoringRunId      String?
+  monitoringRun      MonitoringRun? @relation(fields: [monitoringRunId], references: [id], onDelete: SetNull)
+  certificateNo        String         @unique
+  canonicalPayloadJson Json
+  sha256               String         @unique
+  issuedByUserId       String
+  issuedByUser         User           @relation(fields: [issuedByUserId], references: [id], onDelete: Restrict)
+  issuedAt             DateTime       @default(now()) @db.Timestamptz(6)
+  pdfPath              String
+  verificationUrl      String
+
+  @@index([waterBodyId, issuedAt(sort: Desc)])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action     String
+  entityType String
+  entityId   String
+  metaJson   Json
+  ip         String
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([entityType, entityId, createdAt(sort: Desc)])
+}
+
+model Job {
+  id          String    @id @default(cuid())
+  type        String
+  payloadJson Json
+  status      JobStatus @default(QUEUED)
+  attempts    Int       @default(0)
+  runAfter    DateTime  @default(now()) @db.Timestamptz(6)
+  lockedAt    DateTime? @db.Timestamptz(6)
+  errorText   String?
+  createdAt   DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(6)
+
+  @@index([status, runAfter])
+}

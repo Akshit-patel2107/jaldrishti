@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: jaldrishti-postgis
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: jaldrishti
+      POSTGRES_PASSWORD: jaldrishti_dev_password
+      POSTGRES_DB: jaldrishti
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jaldrishti -d jaldrishti"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:

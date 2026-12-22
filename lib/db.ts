@@ -1,0 +1,45 @@
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@prisma/client";
+import { Pool } from "pg";
+
+const globalForPrisma = globalThis as unknown as {
+  prisma: PrismaClient | undefined;
+  pgPool: Pool | undefined;
+};
+
+function getPgPool(): Pool {
+  if (!globalForPrisma.pgPool) {
+    const connectionString = process.env.DATABASE_URL;
+    if (!connectionString) {
+      throw new Error("DATABASE_URL environment variable is not set");
+    }
+    const useSsl =
+      connectionString.includes("supabase.co") ||
+      connectionString.includes("sslmode=require");
+    globalForPrisma.pgPool = new Pool({
+      connectionString,
+      max: 10,
+      ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+    });
+  }
+  return globalForPrisma.pgPool;
+}
+
+function getPrismaClient(): PrismaClient {
+  if (!globalForPrisma.prisma) {
+    const adapter = new PrismaPg(getPgPool());
+    globalForPrisma.prisma = new PrismaClient({
+      adapter,
+      log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
+    });
+  }
+  return globalForPrisma.prisma;
+}
+
+export const prisma: PrismaClient = new Proxy({} as PrismaClient, {
+  get(_target, prop) {
+    const client = getPrismaClient();
+    const val = Reflect.get(client, prop, client);
+    return typeof val === "function" ? val.bind(client) : val;
+  },
+});

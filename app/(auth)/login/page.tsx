@@ -1,0 +1,176 @@
+"use client";
+
+import { Lock, Mail, ShieldCheck, ArrowRight, AlertCircle } from "lucide-react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState, type FormEvent } from "react";
+import { loginSchema } from "@/lib/zod-schemas";
+
+function LoginFormInner() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const callbackUrl = searchParams.get("callbackUrl") ?? "/detection";
+
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setErrorMsg(null);
+
+    const parsed = loginSchema.safeParse({ email, password });
+    if (!parsed.success) {
+      setErrorMsg(parsed.error.issues[0]?.message ?? "Please enter a valid email and password.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(parsed.data),
+      });
+      const json = (await res.json()) as { error?: { message?: string }; user?: unknown };
+      if (!res.ok) {
+        setErrorMsg(json.error?.message ?? "Authentication failed.");
+        return;
+      }
+      router.push(callbackUrl);
+      router.refresh();
+    } catch {
+      setErrorMsg("Network error while signing in. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <main className="min-h-dvh bg-abyss text-inkLight flex items-center justify-center px-4 py-12 relative overflow-hidden">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-40"
+        style={{
+          background:
+            "radial-gradient(circle at 20% 20%, rgba(56,189,248,0.18), transparent 45%), radial-gradient(circle at 80% 75%, rgba(163,230,53,0.14), transparent 50%)",
+        }}
+      />
+
+      <div className="w-full max-w-md relative z-10 glass-dark rounded-panel p-8">
+        <div className="flex items-center justify-between mb-6">
+          <Link
+            href="/"
+            className="font-mono text-xs tracking-[0.2em] uppercase text-aqua hover:text-inkLight transition-colors"
+          >
+            JALDRISHTI // AUTH
+          </Link>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-panel/80 border border-white/15 px-3 py-1 font-mono text-[11px] text-cyanEnergy">
+            <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+            RBAC SECURED
+          </span>
+        </div>
+
+        <h1 className="font-display text-5xl tracking-wide uppercase leading-none mb-2">
+          Operator Sign In
+        </h1>
+        <p className="text-sm text-inkMuted mb-6">
+          Sign in with your district planner, CSR funder, field validator, or administrator
+          credentials.
+        </p>
+
+        {errorMsg ? (
+          <div
+            role="alert"
+            className="mb-5 flex items-start gap-2.5 rounded-control border border-critical/40 bg-critical/10 px-4 py-3 text-sm text-inkLight"
+          >
+            <AlertCircle className="w-4 h-4 text-critical shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{errorMsg}</span>
+          </div>
+        ) : null}
+
+        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+          <div>
+            <label htmlFor="email" className="block font-mono text-xs uppercase text-inkMuted mb-1.5">
+              Email Address
+            </label>
+            <div className="relative">
+              <Mail
+                className="w-4 h-4 text-inkMuted absolute left-3.5 top-1/2 -translate-y-1/2"
+                aria-hidden="true"
+              />
+              <input
+                id="email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="planner@jaldrishti.org"
+                className="w-full min-h-[44px] rounded-control bg-abyss/70 border border-white/15 pl-10 pr-4 text-sm text-inkLight placeholder:text-inkMuted/50 focus:border-cyanEnergy focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="password"
+              className="block font-mono text-xs uppercase text-inkMuted mb-1.5"
+            >
+              Password
+            </label>
+            <div className="relative">
+              <Lock
+                className="w-4 h-4 text-inkMuted absolute left-3.5 top-1/2 -translate-y-1/2"
+                aria-hidden="true"
+              />
+              <input
+                id="password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••••••"
+                className="w-full min-h-[44px] rounded-control bg-abyss/70 border border-white/15 pl-10 pr-4 text-sm text-inkLight placeholder:text-inkMuted/50 focus:border-cyanEnergy focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full min-h-[44px] mt-2 inline-flex items-center justify-center gap-2 rounded-control bg-rechargeLime text-darkText font-semibold text-sm hover:bg-limeDeep transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            {submitting ? "Verifying session..." : "Sign In"}
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </form>
+
+        <div className="mt-6 pt-5 border-t border-white/10 flex items-center justify-between text-xs text-inkMuted">
+          <Link href="/" className="hover:text-inkLight transition-colors">
+            Return to Overview
+          </Link>
+          <span className="font-mono">httpOnly • SameSite=Lax</span>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="min-h-dvh bg-abyss text-inkLight flex items-center justify-center">
+          <span className="font-mono text-xs text-inkMuted">Loading authentication...</span>
+        </main>
+      }
+    >
+      <LoginFormInner />
+    </Suspense>
+  );
+}

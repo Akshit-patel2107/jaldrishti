@@ -391,13 +391,34 @@ export default function WaterBodyDetailPage({ params }: { params: { id: string }
         </GlassCard>
 
         <GlassCard variant="dark" className="lg:col-span-4 space-y-4">
-          <StepwellBlueprintSVG
-            areaM2={w.areaM2}
-            catchmentAreaM2={w.catchmentAreaM2}
-            elevationM={w.elevationM}
-            slopePct={w.slopePct}
-            typeLabel={w.type}
-          />
+          <div className="relative h-44 w-full rounded-control overflow-hidden border border-white/15">
+            <img
+              src="/media/satellite-terrain.jpg"
+              alt="Watershed satellite relief"
+              className="w-full h-full object-cover"
+            />
+            <div
+              className="absolute inset-0"
+              style={{
+                background:
+                  "linear-gradient(180deg, rgba(4,21,27,0.18) 0%, rgba(4,21,27,0.88) 100%)",
+              }}
+            />
+            <div className="absolute top-3 left-3 rounded-full bg-abyss/80 border border-white/15 px-2.5 py-0.5 font-mono text-[10px] text-aqua uppercase">
+              D8 WATERSHED TERRAIN
+            </div>
+            <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between font-mono text-[11px] text-inkLight tabular-metrics">
+              <span>
+                {w.catchmentAreaM2
+                  ? `Catchment ${(w.catchmentAreaM2 / 10000).toFixed(2)} ha`
+                  : "Catchment D8"}
+              </span>
+              <span>
+                {w.elevationM !== null ? `${w.elevationM.toFixed(1)}m ASL` : ""}
+                {w.slopePct !== null ? ` • ${w.slopePct.toFixed(1)}% slope` : ""}
+              </span>
+            </div>
+          </div>
           {score ? (
             <div className="space-y-2 text-xs">
               <p className="font-mono uppercase text-aqua text-[11px]">Top Drivers</p>
@@ -413,7 +434,15 @@ export default function WaterBodyDetailPage({ params }: { params: { id: string }
                 ))}
               </ul>
             </div>
-          ) : null}
+          ) : (
+            <StepwellBlueprintSVG
+              areaM2={w.areaM2}
+              catchmentAreaM2={w.catchmentAreaM2}
+              elevationM={w.elevationM}
+              slopePct={w.slopePct}
+              typeLabel={w.type}
+            />
+          )}
         </GlassCard>
       </div>
 

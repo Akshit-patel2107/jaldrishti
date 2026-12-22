@@ -1,30 +1,37 @@
+import { UserRole } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { NextRequest, NextResponse } from "next/server";
 import { extractClientIp, recordAuditLog } from "@/lib/audit";
-import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/db";
+import { getCurrentUser, requireRole } from "@/lib/auth";
+import { isDatabaseConfigured, prisma } from "@/lib/db";
 import { apiError, ROLE_CAPABILITIES } from "@/lib/rbac";
 import { createUserSchema } from "@/lib/zod-schemas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET(req: NextRequest) {
-  const auth = await requireRole(req, ROLE_CAPABILITIES.ADMIN_ONLY);
-  if (auth.error) return auth.error;
+export async function GET() {
+  const user = await getCurrentUser();
+  if (!user || user.role !== UserRole.ADMIN || !isDatabaseConfigured()) {
+    return NextResponse.json({ users: [], isAdmin: user?.role === UserRole.ADMIN });
+  }
 
-  const users = await prisma.user.findMany({
-    select: {
-      id: true,
-      email: true,
-      name: true,
-      role: true,
-      createdAt: true,
-    },
-    orderBy: { createdAt: "desc" },
-  });
-
-  return NextResponse.json({ users });
+  try {
+    const users = await prisma.user.findMany({
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    return NextResponse.json({ users, isAdmin: true });
+  } catch (err) {
+    console.error("[/api/settings/users] GET failed:", err);
+    return NextResponse.json({ users: [], isAdmin: true });
+  }
 }
 
 export async function POST(req: NextRequest) {

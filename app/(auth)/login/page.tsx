@@ -6,6 +6,13 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
 import { loginSchema } from "@/lib/zod-schemas";
 
+const QUICK_OPERATORS = [
+  { label: "Admin Operator", email: "admin@jaldrishti.in", role: "ADMIN" },
+  { label: "Govt Planner", email: "planner@jaldrishti.in", role: "GOVT_PLANNER" },
+  { label: "CSR Funder", email: "csr@jaldrishti.in", role: "CSR_FUNDER" },
+  { label: "Field Validator", email: "validator@jaldrishti.in", role: "FIELD_VALIDATOR" },
+] as const;
+
 function LoginFormInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -16,11 +23,9 @@ function LoginFormInner() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  async function submitCredentials(targetEmail: string, targetPassword: string) {
     setErrorMsg(null);
-
-    const parsed = loginSchema.safeParse({ email, password });
+    const parsed = loginSchema.safeParse({ email: targetEmail, password: targetPassword });
     if (!parsed.success) {
       setErrorMsg(parsed.error.issues[0]?.message ?? "Please enter a valid email and password.");
       return;
@@ -45,6 +50,11 @@ function LoginFormInner() {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    void submitCredentials(email, password);
   }
 
   return (
@@ -108,7 +118,7 @@ function LoginFormInner() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="planner@jaldrishti.org"
+                placeholder="admin@jaldrishti.in"
                 className="w-full min-h-[44px] rounded-control bg-abyss/70 border border-white/15 pl-10 pr-4 text-sm text-inkLight placeholder:text-inkMuted/50 focus:border-cyanEnergy focus:outline-none"
               />
             </div>
@@ -149,6 +159,30 @@ function LoginFormInner() {
             <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </button>
         </form>
+
+        <div className="mt-5 pt-4 border-t border-white/10">
+          <p className="font-mono text-[10px] uppercase tracking-widest text-aqua mb-2.5">
+            Local Operator Quick Access
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            {QUICK_OPERATORS.map((op) => (
+              <button
+                key={op.email}
+                type="button"
+                disabled={submitting}
+                onClick={() => {
+                  setEmail(op.email);
+                  setPassword("Jaldrishti@2026");
+                  void submitCredentials(op.email, "Jaldrishti@2026");
+                }}
+                className="min-h-[44px] rounded-control border border-white/15 bg-panel/70 px-3 py-2 text-left hover:border-cyanEnergy transition-colors disabled:opacity-50"
+              >
+                <span className="block text-xs font-semibold text-inkLight">{op.label}</span>
+                <span className="block font-mono text-[10px] text-aqua">{op.role}</span>
+              </button>
+            ))}
+          </div>
+        </div>
 
         <div className="mt-6 pt-5 border-t border-white/10 flex items-center justify-between text-xs text-inkMuted">
           <Link href="/" className="hover:text-inkLight transition-colors">

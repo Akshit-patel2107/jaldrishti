@@ -28,6 +28,7 @@
     background-color: var(--bg-abyss);
     color: var(--ink-light);
     scroll-behavior: smooth;
+    overflow-x: hidden;
   }
 
   body {
@@ -37,6 +38,13 @@
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  section,
+  h1,
+  h2,
+  h3 {
+    scroll-margin-top: 112px;
   }
 
   *:focus-visible {

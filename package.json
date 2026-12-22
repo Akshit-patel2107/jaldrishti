@@ -14,11 +14,13 @@
     "test:e2e": "playwright test",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
-    "db:seed": "tsx --env-file=.env prisma/seed.ts"
+    "db:seed": "tsx --env-file=.env prisma/seed.ts",
+    "ingest:initial": "tsx --env-file=.env scripts/ingest-initial.ts",
+    "postinstall": "prisma generate"
   },
   "dependencies": {
-    "@prisma/adapter-pg": "^6.4.1",
-    "@prisma/client": "6.4.1",
+    "@prisma/adapter-pg": "^6.19.3",
+    "@prisma/client": "^6.19.3",
     "@radix-ui/react-dialog": "1.1.6",
     "@radix-ui/react-dropdown-menu": "2.1.6",
     "@radix-ui/react-select": "2.1.6",
@@ -63,7 +65,7 @@
     "eslint-config-next": "14.2.25",
     "postcss": "8.5.3",
     "prettier": "3.5.2",
-    "prisma": "6.4.1",
+    "prisma": "^6.19.3",
     "tailwindcss": "3.4.17",
     "tsx": "4.19.3",
     "typescript": "5.7.3",

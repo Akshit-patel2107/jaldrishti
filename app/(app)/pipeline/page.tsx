@@ -1,8 +1,9 @@
 "use client";
 
-import { Download, Loader2, Play, Save, SlidersHorizontal } from "lucide-react";
+import { ArrowUpRight, Download, Loader2, Play, Save, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { KpiTile } from "@/components/data/KpiTile";
 import { GlassCard } from "@/components/glass/GlassCard";
 import { EmptyState } from "@/components/states/EmptyState";
@@ -49,9 +50,12 @@ interface SavedPlanSummary {
   _count: { items: number };
 }
 
-export default function PipelinePage() {
+function PipelinePageInner() {
+  const searchParams = useSearchParams();
+  const initialDistrictId = searchParams.get("districtId") ?? "";
+
   const [districts, setDistricts] = useState<DistrictOption[]>([]);
-  const [districtId, setDistrictId] = useState("");
+  const [districtId, setDistrictId] = useState(initialDistrictId);
   const [budgetInr, setBudgetInr] = useState(5_000_000);
   const [minComposite, setMinComposite] = useState(0);
   const [planName, setPlanName] = useState("");
@@ -71,9 +75,10 @@ export default function PipelinePage() {
       ]);
       if (wbRes.ok) {
         const wb = (await wbRes.json()) as { districts: DistrictOption[] };
-        setDistricts(wb.districts ?? []);
-        if (wb.districts?.[0] && !districtId) {
-          setDistrictId(wb.districts[0].id);
+        const list = wb.districts ?? [];
+        setDistricts(list);
+        if (list[0] && !districtId) {
+          setDistrictId(list[0].id);
         }
       }
       if (plansRes.ok) {
@@ -110,7 +115,11 @@ export default function PipelinePage() {
         });
         const json = (await res.json()) as OptimizeResult & { error?: { message?: string } };
         if (!res.ok) {
-          setErrorMsg(json.error?.message ?? "Optimization failed.");
+          if (res.status === 401) {
+            setErrorMsg("Sign in as Govt Planner, CSR Funder, or Admin to run & save optimization portfolios.");
+          } else {
+            setErrorMsg(json.error?.message ?? "Optimization failed.");
+          }
           return;
         }
         setResult(json);
@@ -128,7 +137,6 @@ export default function PipelinePage() {
     [budgetInr, districtId, loadDistrictsAndPlans, minComposite, planName]
   );
 
-  // Debounced live preview optimization on budget/district changes
   useEffect(() => {
     if (!districtId) return;
     const t = setTimeout(() => {
@@ -138,8 +146,8 @@ export default function PipelinePage() {
   }, [districtId, budgetInr, minComposite, runOptimize]);
 
   return (
-    <div className="space-y-8">
-      <div>
+    <div className="space-y-8 min-w-0">
+      <div className="min-w-0">
         <span className="font-mono text-xs uppercase tracking-[0.2em] text-aqua">
           03 // 0/1 KNAPSACK BUDGET OPTIMIZER
         </span>
@@ -156,9 +164,9 @@ export default function PipelinePage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Config Panel */}
-        <GlassCard variant="dark" className="lg:col-span-4 space-y-5">
+        <GlassCard variant="dark" className="lg:col-span-4 space-y-5 min-w-0 w-full">
           <h2 className="text-lg font-semibold flex items-center gap-2">
-            <SlidersHorizontal className="w-5 h-5 text-rechargeLime" />
+            <SlidersHorizontal className="w-5 h-5 text-rechargeLime shrink-0" />
             Portfolio Constraints
           </h2>
 
@@ -172,7 +180,7 @@ export default function PipelinePage() {
               onChange={(e) => setDistrictId(e.target.value)}
               className="w-full min-h-[44px] rounded-control bg-abyss/80 border border-white/15 px-3 text-sm text-inkLight"
             >
-              {districts.length === 0 ? <option value="">No districts ingested</option> : null}
+              {districts.length === 0 ? <option value="">No districts ingested yet</option> : null}
               {districts.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}, {d.state}
@@ -245,7 +253,7 @@ export default function PipelinePage() {
               type="button"
               disabled={running || !districtId}
               onClick={() => void runOptimize(false)}
-              className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-2 rounded-control border border-cyanEnergy/45 bg-panel px-4 text-xs font-mono uppercase text-cyanEnergy"
+              className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-2 rounded-control border border-cyanEnergy/45 bg-panel px-4 text-xs font-mono uppercase text-cyanEnergy disabled:opacity-50"
             >
               {running ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
               Optimize
@@ -262,8 +270,8 @@ export default function PipelinePage() {
           </div>
         </GlassCard>
 
-        {/* Right Result Area */}
-        <div className="lg:col-span-8 space-y-6">
+        {/* Right Result Area (strict min-w-0 & full wrapping) */}
+        <div className="lg:col-span-8 space-y-6 min-w-0 w-full">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <KpiTile
               label="Sites Selected"
@@ -284,14 +292,18 @@ export default function PipelinePage() {
             />
             <KpiTile
               label="Weighted Cost / m3"
-              value={result && result.weightedCostPerM3Inr > 0 ? `₹${result.weightedCostPerM3Inr.toFixed(2)}` : "—"}
+              value={
+                result && result.weightedCostPerM3Inr > 0
+                  ? `₹${result.weightedCostPerM3Inr.toFixed(2)}`
+                  : "—"
+              }
               sublabel={result?.algorithmVersion ?? "KNAPSACK_DP_V1"}
             />
           </div>
 
           {activeSavedPlanId ? (
             <div className="glass-dark rounded-card p-4 flex flex-wrap items-center justify-between gap-3 border border-rechargeLime/40">
-              <span className="font-mono text-xs text-rechargeLime">
+              <span className="font-mono text-xs text-rechargeLime break-words">
                 Plan saved ({activeSavedPlanId}). Export official DPR artifacts:
               </span>
               <div className="flex flex-wrap gap-2">
@@ -309,15 +321,31 @@ export default function PipelinePage() {
             </div>
           ) : null}
 
-          <GlassCard variant="dark" className="space-y-4">
+          <GlassCard variant="dark" className="space-y-4 min-w-0 overflow-hidden">
             <h2 className="text-lg font-semibold">Ranked Optimal Selection</h2>
             {!result || result.selected.length === 0 ? (
               <EmptyState
-                title="No eligible scored structures fit this budget"
-                description="Ensure sites in the selected district have completed field survey measurements (siltation, encroachment, condition, dependency) and increase the budget cap if needed."
+                title={
+                  districts.length === 0
+                    ? "No districts ingested yet"
+                    : "No eligible scored structures fit this budget"
+                }
+                description={
+                  districts.length === 0
+                    ? "Run a real district detection scan first to ingest OpenStreetMap structures and enrich climate, soil, and terrain layers."
+                    : "Ensure sites in the selected district have completed field survey measurements (siltation, encroachment, condition, dependency) and increase the budget cap if needed."
+                }
+                action={
+                  <Link
+                    href="/detection"
+                    className="min-h-[44px] inline-flex items-center gap-2 rounded-control bg-rechargeLime text-darkText font-semibold text-xs px-4 py-2"
+                  >
+                    Scan District in /detection <ArrowUpRight className="w-4 h-4" />
+                  </Link>
+                }
               />
             ) : (
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto w-full">
                 <table className="w-full text-left text-xs">
                   <thead className="border-b border-white/10 font-mono text-inkMuted uppercase">
                     <tr>
@@ -333,7 +361,7 @@ export default function PipelinePage() {
                     {result.selected.map((row) => (
                       <tr key={row.waterBodyId} className="hover:bg-white/5">
                         <td className="py-2.5 pr-3 font-mono text-rechargeLime">{row.rank}</td>
-                        <td className="py-2.5 pr-4 font-semibold">
+                        <td className="py-2.5 pr-4 font-semibold break-words">
                           <Link
                             href={`/waterbody/${row.waterBodyId}`}
                             className="hover:text-cyanEnergy"
@@ -362,22 +390,23 @@ export default function PipelinePage() {
           </GlassCard>
 
           {savedPlans.length > 0 ? (
-            <GlassCard variant="dark" className="space-y-3">
+            <GlassCard variant="dark" className="space-y-3 min-w-0">
               <h2 className="text-lg font-semibold">Saved Restoration Plans</h2>
               <div className="space-y-2">
                 {savedPlans.map((p) => (
                   <div
                     key={p.id}
-                    className="rounded-control bg-abyss/60 border border-white/10 p-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                    className="rounded-control bg-abyss/60 border border-white/10 p-3 flex flex-wrap items-center justify-between gap-3 text-xs min-w-0"
                   >
-                    <div>
-                      <p className="font-semibold text-inkLight">{p.name}</p>
-                      <p className="font-mono text-inkMuted">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-inkLight break-words">{p.name}</p>
+                      <p className="font-mono text-inkMuted break-words">
                         {p.district.name}, {p.district.state} • {p._count.items} sites •{" "}
-                        {formatCompactInr(p.totalCostInr)} • {formatNumber(p.expectedRechargeM3Yr)} m3/yr
+                        {formatCompactInr(p.totalCostInr)} • {formatNumber(p.expectedRechargeM3Yr)}{" "}
+                        m3/yr
                       </p>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex gap-2 shrink-0">
                       {(["csv", "geojson", "pdf"] as const).map((fmt) => (
                         <a
                           key={fmt}
@@ -396,5 +425,13 @@ export default function PipelinePage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function PipelinePage() {
+  return (
+    <Suspense fallback={<div className="font-mono text-xs text-inkMuted">Loading optimizer...</div>}>
+      <PipelinePageInner />
+    </Suspense>
   );
 }

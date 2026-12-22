@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/db";
+import { isDatabaseConfigured, prisma } from "@/lib/db";
 import { getExternalUserAgent } from "@/lib/external/http";
-import { ROLE_CAPABILITIES } from "@/lib/rbac";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,7 +40,9 @@ const PROVIDERS = [
   },
 ] as const;
 
-async function probeProvider(url: string): Promise<{ ok: boolean; statusCode: number | null; latencyMs: number }> {
+async function probeProvider(
+  url: string
+): Promise<{ ok: boolean; statusCode: number | null; latencyMs: number }> {
   const start = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
@@ -61,23 +61,35 @@ async function probeProvider(url: string): Promise<{ ok: boolean; statusCode: nu
 }
 
 export async function GET(req: NextRequest) {
-  const auth = await requireRole(req, ROLE_CAPABILITIES.ANY_AUTHENTICATED);
-  if (auth.error) return auth.error;
-
   const liveProbe = req.nextUrl.searchParams.get("probe") === "1";
 
-  const cacheRows = await prisma.externalFetchCache.findMany({
-    orderBy: { fetchedAt: "desc" },
-    take: 100,
-    select: {
-      provider: true,
-      fetchedAt: true,
-      expiresAt: true,
-      statusCode: true,
-      errorText: true,
-      requestUrl: true,
-    },
-  });
+  let cacheRows: Array<{
+    provider: string;
+    fetchedAt: Date;
+    expiresAt: Date;
+    statusCode: number;
+    errorText: string | null;
+    requestUrl: string;
+  }> = [];
+
+  if (isDatabaseConfigured()) {
+    try {
+      cacheRows = await prisma.externalFetchCache.findMany({
+        orderBy: { fetchedAt: "desc" },
+        take: 100,
+        select: {
+          provider: true,
+          fetchedAt: true,
+          expiresAt: true,
+          statusCode: true,
+          errorText: true,
+          requestUrl: true,
+        },
+      });
+    } catch (err) {
+      console.error("[/api/settings/providers] cache query failed:", err);
+    }
+  }
 
   const latestByProvider = new Map<
     string,

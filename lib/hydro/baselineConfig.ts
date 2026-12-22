@@ -1,0 +1,113 @@
+export const DEFAULT_UNIT_RATES = [
+  {
+    id: "baseline-desiltation",
+    code: "DESILTATION_PER_M3",
+    label: "Mechanical / Manual Tank & Baoli Desiltation",
+    unit: "INR / m3",
+    rateInr: 185,
+    state: null,
+    effectiveFrom: "2025-04-01T00:00:00.000Z",
+    sourceCitation: "CPWD & State MGNREGA Earthwork Schedule of Rates (FY 2025-26 Planning Baseline)",
+    isActive: true,
+  },
+  {
+    id: "baseline-repair",
+    code: "STRUCTURAL_REPAIR_PER_M2",
+    label: "Lime-Mortar Masonry, Step & Embankment Stabilization",
+    unit: "INR / m2",
+    rateInr: 1450,
+    state: null,
+    effectiveFrom: "2025-04-01T00:00:00.000Z",
+    sourceCitation: "CPWD Heritage & Minor Irrigation Masonry Repair SOR (FY 2025-26 Planning Baseline)",
+    isActive: true,
+  },
+  {
+    id: "baseline-inlet",
+    code: "INLET_OUTLET_REPAIR_LS",
+    label: "Inlet Channel, Silt Trap & Surplus Weir Rehabilitation",
+    unit: "INR / structure",
+    rateInr: 65000,
+    state: null,
+    effectiveFrom: "2025-04-01T00:00:00.000Z",
+    sourceCitation: "State Minor Irrigation Department Standard Weir Rehabilitation Norm (FY 2025-26)",
+    isActive: true,
+  },
+  {
+    id: "baseline-fencing",
+    code: "FENCING_PER_M",
+    label: "Perimeter Demarcation & Anti-Encroachment Fencing",
+    unit: "INR / m",
+    rateInr: 850,
+    state: null,
+    effectiveFrom: "2025-04-01T00:00:00.000Z",
+    sourceCitation: "CPWD Civil Boundary Demarcation Rate Table (FY 2025-26)",
+    isActive: true,
+  },
+  {
+    id: "baseline-plantation",
+    code: "PLANTATION_PER_HA",
+    label: "Catchment Vegetative Bunding & Native Riparian Plantation",
+    unit: "INR / ha",
+    rateInr: 115000,
+    state: null,
+    effectiveFrom: "2025-04-01T00:00:00.000Z",
+    sourceCitation: "National Afforestation & Watershed Development Norm (FY 2025-26)",
+    isActive: true,
+  },
+];
+
+export const DEFAULT_ASSUMPTIONS = [
+  {
+    id: "baseline-silt-depth",
+    key: "AVG_SILT_DEPTH_M",
+    valueNumeric: 1.2,
+    unit: "m",
+    sourceNote:
+      "Central Water Commission / Atal Bhujal Yojana average silt accumulation planning baseline for unmaintained tanks",
+    effectiveFrom: "2025-04-01T00:00:00.000Z",
+  },
+  {
+    id: "baseline-storage-depth",
+    key: "STORAGE_DEPTH_M",
+    valueNumeric: 2.5,
+    unit: "m",
+    sourceNote:
+      "Jal Shakti Abhiyan / NITI Aayog effective live-storage depth assumption for traditional community tanks",
+    effectiveFrom: "2025-04-01T00:00:00.000Z",
+  },
+  {
+    id: "baseline-capture-eff",
+    key: "CAPTURE_EFFICIENCY",
+    valueNumeric: 0.75,
+    unit: "ratio (0-1)",
+    sourceNote:
+      "Monsoon direct capture efficiency accounting for feeder channel conveyance losses",
+    effectiveFrom: "2025-04-01T00:00:00.000Z",
+  },
+  {
+    id: "baseline-et-proxy",
+    key: "ET_PROXY_MM",
+    valueNumeric: 420,
+    unit: "mm / yr",
+    sourceNote:
+      "IMD semi-arid / sub-humid effective annual evaporation & interception planning baseline",
+    effectiveFrom: "2025-04-01T00:00:00.000Z",
+  },
+  {
+    id: "baseline-contingency",
+    key: "CONTINGENCY_PCT",
+    valueNumeric: 10,
+    unit: "%",
+    sourceNote: "CPWD DPR physical & engineering contingency allocation standard",
+    effectiveFrom: "2025-04-01T00:00:00.000Z",
+  },
+  {
+    id: "baseline-default-cn",
+    key: "DEFAULT_CN_VALUE",
+    valueNumeric: 78,
+    unit: "CN (0-100)",
+    sourceNote:
+      "USDA TR-55 Curve Number fallback for semi-arid rural mixed catchment when OSM landuse tags are absent",
+    effectiveFrom: "2025-04-01T00:00:00.000Z",
+  },
+];

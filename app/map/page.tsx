@@ -1,0 +1,780 @@
+"use client";
+
+import {
+  Activity,
+  ArrowUpRight,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardCheck,
+  Compass,
+  Download,
+  Droplets,
+  ExternalLink,
+  Map as MapIcon,
+  Radar,
+  Search,
+  Settings,
+  SlidersHorizontal,
+  User,
+  X,
+} from "lucide-react";
+import { useSession } from "next-auth/react";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { AuthModal } from "@/components/glass/AuthModal";
+import { CohortRadar } from "@/components/map/CohortRadar";
+import type { BasemapMode, MapWaterBodyItem } from "@/components/map/MapExplorer";
+import { MapFiltersDrawer, type MapFiltersState } from "@/components/map/MapFiltersDrawer";
+import { Skeleton } from "@/components/states/Skeleton";
+import { formatCompactInr, formatNumber } from "@/lib/utils";
+
+const MapExplorer = dynamic(
+  () => import("@/components/map/MapExplorer").then((m) => m.MapExplorer),
+  {
+    ssr: false,
+    loading: () => <Skeleton className="w-full h-full" />,
+  }
+);
+
+const RAIL_LINKS = [
+  { href: "/", label: "Overview", icon: Compass },
+  { href: "/map", label: "Map", icon: MapIcon, active: true },
+  { href: "/detection", label: "Detect", icon: Radar },
+  { href: "/pipeline", label: "Pipeline", icon: SlidersHorizontal },
+  { href: "/validate", label: "Validate", icon: ClipboardCheck },
+  { href: "/settings", label: "Settings", icon: Settings },
+] as const;
+
+const TYPE_CHIPS = ["ALL", "BAOLI", "TANK", "KUND", "POND", "RESERVOIR"] as const;
+
+function photoForType(type: string): string {
+  if (type === "BAOLI" || type === "KUND") return "/media/stepwell-baoli.jpg";
+  if (type === "TANK" || type === "RESERVOIR" || type === "ERI" || type === "AHAR") {
+    return "/media/restored-tank.jpg";
+  }
+  return "/media/split-waterline.jpg";
+}
+
+function MapCommandCenterInner() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { data: session } = useSession();
+
+  const [filters, setFilters] = useState<MapFiltersState>({
+    districtId: searchParams.get("districtId") ?? "",
+    type: searchParams.get("type") ?? "",
+    status: searchParams.get("status") ?? "",
+    minScore: searchParams.get("minScore") ?? "",
+    maxCost: searchParams.get("maxCost") ?? "",
+    enrichmentComplete: searchParams.get("enrichmentComplete") ?? "",
+  });
+  const [basemap, setBasemap] = useState<BasemapMode>(
+    (searchParams.get("basemap") as BasemapMode) || "SATELLITE"
+  );
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(searchParams.get("site"));
+
+  const [items, setItems] = useState<MapWaterBodyItem[]>([]);
+  const [districts, setDistricts] = useState<Array<{ id: string; name: string; state: string }>>([]);
+  const [recentValidations, setRecentValidations] = useState<
+    Array<{ id: string; waterBodyId: string; waterBodyName: string; validatorName: string; role: string }>
+  >([]);
+  const [loading, setLoading] = useState(true);
+
+  const [discoverOpen, setDiscoverOpen] = useState(true);
+  const [analyticsOpen, setAnalyticsOpen] = useState(true);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [insightsOpen, setInsightsOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [clockText, setClockText] = useState("--:-- IST");
+
+  useEffect(() => {
+    const update = () => {
+      setClockText(
+        `${new Date().toLocaleTimeString("en-IN", {
+          timeZone: "Asia/Kolkata",
+          hour12: false,
+          hour: "2-digit",
+          minute: "2-digit",
+        })} IST`
+      );
+    };
+    update();
+    const id = setInterval(update, 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  const fetchSites = useCallback(async (f: MapFiltersState, signal?: AbortSignal) => {
+    setLoading(true);
+    const qs = new URLSearchParams();
+    qs.set("pageSize", "100");
+    if (f.districtId) qs.set("districtId", f.districtId);
+    if (f.type) qs.set("type", f.type);
+    if (f.status) qs.set("status", f.status);
+    if (f.minScore) qs.set("minScore", f.minScore);
+    if (f.maxCost) qs.set("maxCost", f.maxCost);
+    if (f.enrichmentComplete) qs.set("enrichmentComplete", f.enrichmentComplete);
+
+    try {
+      const res = await fetch(`/api/waterbodies?${qs.toString()}`, { signal, cache: "no-store" });
+      if (res.ok) {
+        const json = (await res.json()) as {
+          items?: MapWaterBodyItem[];
+          districts?: Array<{ id: string; name: string; state: string }>;
+          recentValidations?: typeof recentValidations;
+        };
+        setItems(json.items ?? []);
+        setDistricts(json.districts ?? []);
+        setRecentValidations(json.recentValidations ?? []);
+      }
+    } catch {
+      // Never surface harsh red error box; empty state handles gracefully
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const ac = new AbortController();
+    void fetchSites(filters, ac.signal);
+
+    const qs = new URLSearchParams();
+    if (filters.districtId) qs.set("districtId", filters.districtId);
+    if (filters.type) qs.set("type", filters.type);
+    if (filters.status) qs.set("status", filters.status);
+    if (filters.minScore) qs.set("minScore", filters.minScore);
+    if (filters.maxCost) qs.set("maxCost", filters.maxCost);
+    if (filters.enrichmentComplete) qs.set("enrichmentComplete", filters.enrichmentComplete);
+    if (selectedId) qs.set("site", selectedId);
+    if (basemap !== "SATELLITE") qs.set("basemap", basemap);
+    const queryStr = qs.toString();
+    router.replace(queryStr ? `/map?${queryStr}` : "/map", { scroll: false });
+
+    return () => ac.abort();
+  }, [filters, selectedId, basemap, fetchSites, router]);
+
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter(
+      (i) =>
+        i.name.toLowerCase().includes(q) ||
+        i.districtName.toLowerCase().includes(q) ||
+        (i.osmId ?? "").toLowerCase().includes(q) ||
+        i.type.toLowerCase().includes(q)
+    );
+  }, [items, searchQuery]);
+
+  const selectedSite = useMemo(
+    () => filteredItems.find((i) => i.id === selectedId) ?? filteredItems[0] ?? null,
+    [filteredItems, selectedId]
+  );
+
+  const cohortStats = useMemo(() => {
+    const scored = filteredItems.filter((i) => i.latestScore !== null);
+    const totalRecharge = scored.reduce((a, b) => a + (b.latestScore?.rechargeM3Yr ?? 0), 0);
+    const totalCost = scored.reduce((a, b) => a + (b.latestScore?.costInr ?? 0), 0);
+    const avgCostPerM3 = totalRecharge > 0 ? totalCost / totalRecharge : 0;
+    const validatedCount = filteredItems.filter((i) =>
+      ["VALIDATED", "PLANNED", "RESTORED", "MONITORING"].includes(i.status)
+    ).length;
+    const monitoringCount = filteredItems.filter((i) => i.status === "MONITORING").length;
+    const highPriorityCount = scored.filter((i) => (i.latestScore?.compositeScore ?? 0) >= 70).length;
+
+    const n = Math.max(1, scored.length);
+    const avgScores = {
+      rechargePotentialScore:
+        scored.reduce((a, b) => a + (b.latestScore?.rechargePotentialScore ?? 0), 0) / n,
+      costEfficiencyScore:
+        scored.reduce((a, b) => a + (b.latestScore?.costEfficiencyScore ?? 0), 0) / n,
+      feasibilityScore:
+        scored.reduce((a, b) => a + (b.latestScore?.feasibilityScore ?? 0), 0) / n,
+      communityScore: scored.reduce((a, b) => a + (b.latestScore?.communityScore ?? 0), 0) / n,
+      encroachmentRiskScore:
+        scored.reduce((a, b) => a + (b.latestScore?.encroachmentRiskScore ?? 0), 0) / n,
+    };
+
+    const avgRainfall =
+      filteredItems.filter((i) => i.rainfallMmYr !== null).length > 0
+        ? filteredItems.reduce((a, b) => a + (b.rainfallMmYr ?? 0), 0) /
+          filteredItems.filter((i) => i.rainfallMmYr !== null).length
+        : null;
+
+    return {
+      totalRecharge,
+      totalCost,
+      avgCostPerM3,
+      validatedCount,
+      monitoringCount,
+      highPriorityCount,
+      avgScores,
+      avgRainfall,
+    };
+  }, [filteredItems]);
+
+  const activeFilterCount = [
+    filters.districtId,
+    filters.type,
+    filters.status,
+    filters.minScore,
+    filters.maxCost,
+    filters.enrichmentComplete,
+  ].filter(Boolean).length;
+
+  function handleExportCsv() {
+    const header = "ID,Name,Type,District,State,Lat,Lng,AreaM2,CompositeScore,RechargeM3Yr,CostINR";
+    const rows = filteredItems.map((i) =>
+      [
+        i.id,
+        `"${i.name.replace(/"/g, '""')}"`,
+        i.type,
+        `"${i.districtName}"`,
+        `"${i.state}"`,
+        i.lat,
+        i.lng,
+        i.areaM2,
+        i.latestScore?.compositeScore ?? "",
+        i.latestScore?.rechargeM3Yr ?? "",
+        i.latestScore?.costInr ?? "",
+      ].join(",")
+    );
+    const blob = new Blob([[header, ...rows].join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "jaldrishti-map-view.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <div className="relative h-dvh w-screen overflow-hidden bg-abyss text-inkLight">
+      {/* Full-Bleed MapLibre Canvas */}
+      <div className="absolute inset-0 z-0">
+        <MapExplorer
+          items={filteredItems}
+          selectedId={selectedSite?.id ?? null}
+          basemap={basemap}
+          onBasemapChange={setBasemap}
+          onSelect={(item) => setSelectedId(item.id)}
+        />
+      </div>
+
+      {/* A. Top Floating Bar (16px inset, 56-64px height) */}
+      <header className="absolute top-3 inset-x-3 lg:inset-x-4 z-40 h-14 sm:h-16 glass-dark rounded-full px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-4">
+        <Link href="/" className="flex items-center gap-2 shrink-0 min-w-0">
+          <span className="w-8 h-8 rounded-full bg-cyanEnergy/20 border border-cyanEnergy/45 flex items-center justify-center shrink-0">
+            <Droplets className="w-4 h-4 text-cyanEnergy" />
+          </span>
+          <div className="leading-none hidden sm:block">
+            <span className="font-display text-xl tracking-wider text-inkLight">JALDRISHTI</span>
+            <span className="block font-mono text-[9px] text-aqua tracking-widest uppercase">
+              HYDRO-MRV INDIA
+            </span>
+          </div>
+        </Link>
+
+        <div className="relative flex-1 max-w-md min-w-0">
+          <Search className="w-4 h-4 text-inkMuted absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="search"
+            aria-label="Search water body, district, OSM ID"
+            placeholder="Search water body, district, OSM ID..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full min-h-[40px] rounded-full bg-abyss/80 border border-white/15 pl-9 pr-3 text-xs text-inkLight placeholder:text-inkMuted/60 focus:border-cyanEnergy focus:outline-none"
+          />
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <span
+            suppressHydrationWarning
+            className="hidden xl:inline-flex font-mono text-[11px] text-aqua bg-abyss/75 border border-white/10 rounded-full px-3 py-1.5"
+          >
+            {clockText}
+          </span>
+
+          <button
+            type="button"
+            onClick={() => setFiltersOpen(true)}
+            className="min-h-[40px] inline-flex items-center gap-1.5 rounded-full bg-panel/80 border border-white/15 px-3 text-xs font-mono text-inkLight hover:border-cyanEnergy"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 text-cyanEnergy" />
+            <span className="hidden sm:inline">Filters</span>
+            {activeFilterCount > 0 ? (
+              <span className="rounded-full bg-rechargeLime text-darkText px-1.5 text-[10px] font-bold">
+                {activeFilterCount}
+              </span>
+            ) : null}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={filteredItems.length === 0}
+            className="hidden md:inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/15 bg-abyss/75 px-3 text-xs font-mono text-inkLight hover:border-cyanEnergy disabled:opacity-40"
+          >
+            <Download className="w-3.5 h-3.5 text-aqua" />
+            <span>Export CSV</span>
+          </button>
+
+          {session?.user ? (
+            <span className="hidden sm:inline-flex min-h-[40px] items-center rounded-full bg-panel/85 border border-rechargeLime/35 px-3 font-mono text-[11px] text-rechargeLime">
+              {session.user.role}
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setAuthModalOpen(true)}
+              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-full bg-rechargeLime text-darkText font-semibold text-xs px-3.5"
+            >
+              <User className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Sign In</span>
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* B. Left Slim Rail + Floating Discover Panel (Desktop) */}
+      <aside className="hidden lg:flex absolute top-24 left-4 bottom-4 z-30 gap-3 pointer-events-none">
+        {/* Slim Icon Rail */}
+        <nav
+          aria-label="Map Workspace Rail"
+          className="pointer-events-auto w-14 glass-dark rounded-dock py-3 flex flex-col items-center justify-between shrink-0"
+        >
+          <div className="flex flex-col items-center gap-2">
+            {RAIL_LINKS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  title={item.label}
+                  aria-label={item.label}
+                  className={`w-10 h-10 rounded-control flex items-center justify-center transition-colors ${
+                    "active" in item && item.active
+                      ? "bg-rechargeLime text-darkText shadow-[0_0_20px_rgba(163,230,53,0.45)]"
+                      : "text-inkMuted hover:text-inkLight hover:bg-white/10"
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                </Link>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            aria-label={discoverOpen ? "Collapse Discover Panel" : "Expand Discover Panel"}
+            onClick={() => setDiscoverOpen((v) => !v)}
+            className="w-10 h-10 rounded-control border border-white/15 flex items-center justify-center text-aqua hover:bg-white/10"
+          >
+            {discoverOpen ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+          </button>
+        </nav>
+
+        {/* Discover Panel (TERRA EXPLORER Style) */}
+        {discoverOpen ? (
+          <div className="pointer-events-auto w-[312px] glass-dark rounded-panel p-4 flex flex-col gap-3 overflow-hidden">
+            <div className="flex items-center justify-between gap-2">
+              <h1 className="font-semibold text-sm text-inkLight">Discover Water Bodies</h1>
+              <span className="rounded-full bg-panel border border-cyanEnergy/35 px-2.5 py-0.5 font-mono text-[11px] text-aqua tabular-metrics">
+                {filteredItems.length}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {TYPE_CHIPS.map((t) => {
+                const active = (t === "ALL" && !filters.type) || filters.type === t;
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setFilters({ ...filters, type: t === "ALL" ? "" : t })}
+                    className={`px-2.5 py-1 rounded-full font-mono text-[10px] uppercase transition-colors ${
+                      active
+                        ? "bg-rechargeLime text-darkText font-bold"
+                        : "bg-abyss/70 border border-white/10 text-inkMuted hover:text-inkLight"
+                    }`}
+                  >
+                    {t}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Current Focus Weather/Soil Card */}
+            <div className="rounded-control bg-abyss/70 border border-white/10 p-3 text-xs space-y-1">
+              <div className="flex items-center justify-between font-mono text-[10px] text-aqua uppercase">
+                <span>Current Focus</span>
+                <span>NASA POWER / SOILGRIDS</span>
+              </div>
+              <p className="font-semibold text-inkLight truncate">
+                {selectedSite
+                  ? `${selectedSite.districtName}, ${selectedSite.state}`
+                  : districts[0]
+                    ? `${districts[0].name}, ${districts[0].state}`
+                    : "All Ingested Indian Districts"}
+              </p>
+              <p className="font-mono text-[11px] text-inkMuted tabular-metrics">
+                Rainfall:{" "}
+                {cohortStats.avgRainfall !== null
+                  ? `${cohortStats.avgRainfall.toFixed(0)} mm/yr`
+                  : "Pending enrichment"}{" "}
+                • HSG {selectedSite?.soilHsg ?? "—"}
+              </p>
+            </div>
+
+            {/* Top Ranked Near You List */}
+            <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+              <p className="font-mono text-[10px] uppercase tracking-widest text-inkMuted">
+                Top Ranked Priority Sites
+              </p>
+              {loading ? (
+                <div className="space-y-2">
+                  <Skeleton className="h-16 w-full" />
+                  <Skeleton className="h-16 w-full" />
+                </div>
+              ) : filteredItems.length === 0 ? (
+                <p className="text-xs text-inkMuted py-4">
+                  No structures match current filters.
+                </p>
+              ) : (
+                filteredItems.slice(0, 20).map((site) => {
+                  const isSel = selectedSite?.id === site.id;
+                  return (
+                    <button
+                      key={site.id}
+                      type="button"
+                      onClick={() => setSelectedId(site.id)}
+                      className={`w-full text-left rounded-control p-2.5 flex items-center gap-2.5 border transition-colors ${
+                        isSel
+                          ? "bg-panel/90 border-rechargeLime/60"
+                          : "bg-abyss/60 border-white/10 hover:border-cyanEnergy/50"
+                      }`}
+                    >
+                      <img
+                        src={photoForType(site.type)}
+                        alt={site.name}
+                        className="w-12 h-12 rounded-control object-cover shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-semibold text-inkLight truncate">{site.name}</p>
+                        <p className="font-mono text-[10px] text-inkMuted truncate">
+                          {site.type} • {site.districtName}
+                        </p>
+                        <p className="font-mono text-[10px] text-aqua tabular-metrics mt-0.5">
+                          {site.latestScore
+                            ? `Score ${site.latestScore.compositeScore.toFixed(0)} • ₹${site.latestScore.costPerM3Inr.toFixed(1)}/m3`
+                            : `${formatNumber(site.areaM2)} m2 • Pending survey`}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        ) : null}
+      </aside>
+
+      {/* D. Right Floating Analytics Column (UrbanOS Style, Desktop) */}
+      <aside className="hidden xl:flex flex-col gap-3 absolute top-24 right-4 max-h-[calc(100dvh-320px)] overflow-y-auto pr-0.5 z-30 w-[310px] pointer-events-none">
+        <div className="pointer-events-auto flex justify-end">
+          <button
+            type="button"
+            onClick={() => setAnalyticsOpen((v) => !v)}
+            className="glass-dark rounded-full px-3.5 py-1.5 font-mono text-[11px] text-aqua hover:border-cyanEnergy flex items-center gap-1.5"
+          >
+            <Activity className="w-3.5 h-3.5" />
+            <span>{analyticsOpen ? "Hide Analytics" : "Show Analytics"}</span>
+          </button>
+        </div>
+
+        {analyticsOpen ? (
+          <>
+            <div className="pointer-events-auto glass-dark rounded-panel p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-mono uppercase tracking-wider text-aqua">
+                  Cohort Comparison
+                </h2>
+                <span className="font-mono text-[10px] text-rechargeLime">
+                  {selectedSite ? "Site vs District" : "Cohort Avg"}
+                </span>
+              </div>
+              <CohortRadar
+                selectedName={selectedSite?.name ?? null}
+                selectedScores={selectedSite?.latestScore ?? null}
+                cohortAvgScores={cohortStats.avgScores}
+              />
+            </div>
+
+            <div className="pointer-events-auto glass-dark rounded-panel p-4 space-y-3">
+              <h2 className="text-xs font-mono uppercase tracking-wider text-aqua">
+                Cohort Impact ({filteredItems.length} sites)
+              </h2>
+              <div className="grid grid-cols-2 gap-2 text-xs font-mono">
+                <div className="rounded-control bg-abyss/70 border border-white/10 p-2.5">
+                  <span className="text-[10px] text-inkMuted block">Total Recharge</span>
+                  <span className="text-sm font-semibold text-rechargeLime tabular-metrics">
+                    {formatNumber(cohortStats.totalRecharge)} m3/yr
+                  </span>
+                </div>
+                <div className="rounded-control bg-abyss/70 border border-white/10 p-2.5">
+                  <span className="text-[10px] text-inkMuted block">Est. Capex</span>
+                  <span className="text-sm font-semibold text-inkLight tabular-metrics">
+                    {formatCompactInr(cohortStats.totalCost)}
+                  </span>
+                </div>
+                <div className="rounded-control bg-abyss/70 border border-white/10 p-2.5">
+                  <span className="text-[10px] text-inkMuted block">Avg ₹ / m3</span>
+                  <span className="text-sm font-semibold text-cyanEnergy tabular-metrics">
+                    {cohortStats.avgCostPerM3 > 0 ? `₹${cohortStats.avgCostPerM3.toFixed(1)}` : "—"}
+                  </span>
+                </div>
+                <div className="rounded-control bg-abyss/70 border border-white/10 p-2.5">
+                  <span className="text-[10px] text-inkMuted block">Validated</span>
+                  <span className="text-sm font-semibold text-aqua tabular-metrics">
+                    {cohortStats.validatedCount}
+                  </span>
+                </div>
+                <div className="rounded-control bg-abyss/70 border border-white/10 p-2.5">
+                  <span className="text-[10px] text-inkMuted block">Monitoring</span>
+                  <span className="text-sm font-semibold text-inkLight tabular-metrics">
+                    {cohortStats.monitoringCount}
+                  </span>
+                </div>
+                <div className="rounded-control bg-abyss/70 border border-white/10 p-2.5">
+                  <span className="text-[10px] text-inkMuted block">Priority ≥70</span>
+                  <span className="text-sm font-semibold text-rechargeLime tabular-metrics">
+                    {cohortStats.highPriorityCount}
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setInsightsOpen((v) => !v)}
+                className="w-full min-h-[34px] rounded-control border border-white/15 font-mono text-[11px] text-inkMuted hover:text-inkLight"
+              >
+                {insightsOpen ? "Hide Spatial Insights" : "Show Spatial Insights Strip"}
+              </button>
+            </div>
+          </>
+        ) : null}
+      </aside>
+
+      {/* Bottom-Left Floating Telemetry Card (UrbanOS Style, Desktop) */}
+      {selectedSite ? (
+        <div
+          className={`hidden lg:block absolute bottom-6 z-20 glass-dark rounded-card p-3.5 text-xs font-mono space-y-1 transition-all ${
+            discoverOpen ? "left-[392px]" : "left-24"
+          }`}
+        >
+          <p className="text-[10px] uppercase tracking-widest text-aqua">Site Telemetry</p>
+          <p className="tabular-metrics text-inkLight">
+            {selectedSite.lat.toFixed(5)}, {selectedSite.lng.toFixed(5)}
+          </p>
+          <p className="text-inkMuted tabular-metrics">
+            Elev:{" "}
+            {selectedSite.elevationM !== null && selectedSite.elevationM !== undefined
+              ? `${selectedSite.elevationM.toFixed(1)}m`
+              : "DEM pending"}{" "}
+            •{" "}
+            {selectedSite.latestScore
+              ? `${formatNumber(selectedSite.latestScore.rechargeM3Yr)} m3/yr`
+              : `${formatNumber(selectedSite.areaM2)} m2`}
+          </p>
+        </div>
+      ) : null}
+
+      {/* E. Bottom Selected-Site Preview Card OR Clean Empty Onboarding State */}
+      {!loading && filteredItems.length === 0 ? (
+        <div className="absolute inset-x-4 bottom-24 lg:bottom-8 lg:left-1/2 lg:-translate-x-1/2 lg:w-[460px] z-30 glass-dark rounded-panel p-6 text-center space-y-3 border border-cyanEnergy/35">
+          <h2 className="text-base font-semibold text-inkLight">
+            No water bodies ingested yet for this filter.
+          </h2>
+          <p className="text-xs text-inkMuted">
+            Terrain and satellite layers remain interactive. Launch a real Nominatim + Overpass
+            district scan or clear active filters.
+          </p>
+          <div className="flex flex-wrap justify-center gap-2.5 pt-1">
+            <Link
+              href="/detection"
+              className="min-h-[44px] inline-flex items-center gap-1.5 rounded-control bg-rechargeLime text-darkText font-semibold text-xs px-4"
+            >
+              Run Real District Scan <ArrowUpRight className="w-4 h-4" />
+            </Link>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery("");
+                setFilters({
+                  districtId: "",
+                  type: "",
+                  status: "",
+                  minScore: "",
+                  maxCost: "",
+                  enrichmentComplete: "",
+                });
+              }}
+              className="min-h-[44px] rounded-control border border-white/20 px-4 text-xs font-mono text-inkLight"
+            >
+              Clear Filters
+            </button>
+          </div>
+        </div>
+      ) : selectedSite ? (
+        <div className="absolute inset-x-3 bottom-20 lg:bottom-6 lg:left-1/2 lg:-translate-x-1/2 lg:w-[min(640px,calc(100vw-680px))] z-30 glass-dark rounded-panel p-3.5 sm:p-4 border border-white/20 flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5">
+          <div className="relative w-full sm:w-28 h-24 rounded-control overflow-hidden shrink-0 border border-white/15">
+            <img
+              src={photoForType(selectedSite.type)}
+              alt={selectedSite.name}
+              className="w-full h-full object-cover"
+            />
+            <span className="absolute top-1.5 left-1.5 rounded-full bg-abyss/85 px-2 py-0.5 font-mono text-[9px] text-rechargeLime">
+              {selectedSite.status}
+            </span>
+          </div>
+
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-inkLight truncate">{selectedSite.name}</h2>
+              <button
+                type="button"
+                aria-label="Dismiss preview"
+                onClick={() => setSelectedId(null)}
+                className="p-1 text-inkMuted hover:text-inkLight sm:hidden"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="font-mono text-[11px] text-inkMuted truncate">
+              {selectedSite.type} • {selectedSite.districtName}, {selectedSite.state}
+              {selectedSite.sourceUrl ? (
+                <a
+                  href={selectedSite.sourceUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="ml-2 text-cyanEnergy hover:underline inline-flex items-center"
+                >
+                  OSM <ExternalLink className="w-2.5 h-2.5 ml-0.5" />
+                </a>
+              ) : null}
+            </p>
+            <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px] tabular-metrics pt-0.5">
+              <span className="text-rechargeLime">
+                Score:{" "}
+                {selectedSite.latestScore
+                  ? selectedSite.latestScore.compositeScore.toFixed(1)
+                  : "Pending"}
+              </span>
+              <span className="text-aqua">
+                {selectedSite.latestScore
+                  ? `${formatNumber(selectedSite.latestScore.rechargeM3Yr)} m3/yr`
+                  : `${formatNumber(selectedSite.areaM2)} m2`}
+              </span>
+              {selectedSite.latestScore ? (
+                <span className="text-inkLight">
+                  {formatCompactInr(selectedSite.latestScore.costInr)} (₹
+                  {selectedSite.latestScore.costPerM3Inr.toFixed(1)}/m3)
+                </span>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="flex sm:flex-col gap-1.5 shrink-0">
+            <Link
+              href={`/waterbody/${selectedSite.id}`}
+              className="min-h-[36px] flex-1 inline-flex items-center justify-center rounded-control bg-rechargeLime text-darkText font-semibold text-[11px] px-3 uppercase"
+            >
+              Inspect
+            </Link>
+            <Link
+              href={`/validate?waterBodyId=${selectedSite.id}`}
+              className="min-h-[36px] flex-1 inline-flex items-center justify-center rounded-control border border-white/20 text-inkLight font-mono text-[11px] px-3 uppercase hover:border-cyanEnergy"
+            >
+              Validate
+            </Link>
+            <Link
+              href={`/pipeline?districtId=${selectedSite.districtId}`}
+              className="min-h-[36px] flex-1 inline-flex items-center justify-center rounded-control border border-cyanEnergy/40 text-cyanEnergy font-mono text-[11px] px-3 uppercase hover:bg-panel"
+            >
+              Pipeline
+            </Link>
+          </div>
+        </div>
+      ) : null}
+
+      {/* F. Optional Collapsible Spatial Insights Strip */}
+      {insightsOpen ? (
+        <div className="hidden lg:grid grid-cols-5 gap-3 absolute top-24 left-1/2 -translate-x-1/2 w-[min(680px,calc(100vw-700px))] z-20">
+          {[
+            { label: "Recharge", val: `${formatNumber(cohortStats.totalRecharge)} m3/yr`, tone: "text-rechargeLime" },
+            { label: "Avg Rain", val: cohortStats.avgRainfall ? `${cohortStats.avgRainfall.toFixed(0)} mm` : "—", tone: "text-cyanEnergy" },
+            { label: "Encroach", val: selectedSite?.encroachmentPct !== null && selectedSite?.encroachmentPct !== undefined ? `${selectedSite.encroachmentPct}%` : "—", tone: "text-amber" },
+            { label: "NDWI", val: selectedSite?.lastNdwi !== null && selectedSite?.lastNdwi !== undefined ? selectedSite.lastNdwi.toFixed(3) : "—", tone: "text-aqua" },
+            { label: "Live Feed", val: recentValidations[0]?.waterBodyName ?? "None yet", tone: "text-inkLight" },
+          ].map((c) => (
+            <div key={c.label} className="glass-dark rounded-control p-2.5 text-xs font-mono min-w-0">
+              <span className="text-[10px] text-inkMuted block uppercase">{c.label}</span>
+              <span className={`font-semibold truncate block ${c.tone}`}>{c.val}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {/* Mobile Bottom Safe-Area Dock */}
+      <nav
+        aria-label="Mobile Map Dock"
+        className="lg:hidden fixed bottom-2 inset-x-2 z-40 glass-dark rounded-full px-2 py-1 flex items-center justify-around"
+      >
+        {RAIL_LINKS.slice(0, 5).map((item) => {
+          const Icon = item.icon;
+          const active = "active" in item && item.active;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`min-w-[44px] min-h-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 px-2 ${
+                active ? "bg-rechargeLime text-darkText" : "text-inkMuted"
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span className="font-mono text-[9px] uppercase">{item.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+
+      <MapFiltersDrawer
+        open={filtersOpen}
+        filters={filters}
+        districts={districts}
+        onChange={setFilters}
+        onReset={() =>
+          setFilters({
+            districtId: "",
+            type: "",
+            status: "",
+            minScore: "",
+            maxCost: "",
+            enrichmentComplete: "",
+          })
+        }
+        onClose={() => setFiltersOpen(false)}
+      />
+
+      <AuthModal open={authModalOpen} onClose={() => setAuthModalOpen(false)} />
+    </div>
+  );
+}
+
+export default function MapCommandCenterPage() {
+  return (
+    <Suspense fallback={<Skeleton className="h-dvh w-screen" />}>
+      <MapCommandCenterInner />
+    </Suspense>
+  );
+}

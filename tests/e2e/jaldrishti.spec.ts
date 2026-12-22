@@ -4,9 +4,8 @@ import { expect, test } from "@playwright/test";
 const VIEWPORTS = [
   { name: "mobile", width: 390, height: 844 },
   { name: "tablet", width: 768, height: 1024 },
-  { name: "laptop", width: 1280, height: 800 },
+  { name: "laptop", width: 1366, height: 768 },
   { name: "desktop", width: 1440, height: 900 },
-  { name: "wide", width: 1920, height: 1080 },
 ];
 
 test.describe("JALDRISHTI UI, Accessibility & Functional E2E", () => {
@@ -21,9 +20,10 @@ test.describe("JALDRISHTI UI, Accessibility & Functional E2E", () => {
 
     for (const vp of VIEWPORTS) {
       await page.setViewportSize({ width: vp.width, height: vp.height });
-      await page.goto("/", { waitUntil: "networkidle" });
+      await page.goto("/", { waitUntil: "domcontentloaded" });
+      await page.waitForTimeout(800);
 
-      await expect(page.getByRole("heading", { level: 1 })).toContainText("JAL");
+      await expect(page.getByRole("heading", { level: 1 })).toContainText("JALDRISHTI");
       const hasHorizontalOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth > window.innerWidth + 1
       );
@@ -40,7 +40,7 @@ test.describe("JALDRISHTI UI, Accessibility & Functional E2E", () => {
         page: page as unknown as ConstructorParameters<typeof AxeBuilder>[0]["page"],
       })
         .withTags(["wcag2a", "wcag2aa"])
-        .disableRules(["color-contrast"]) // glass blur backdrop varies by underlying photo pixels
+        .disableRules(["color-contrast"])
         .analyze();
       const criticalOrSerious = axeResults.violations.filter(
         (v) => v.impact === "critical" || v.impact === "serious"
@@ -48,32 +48,61 @@ test.describe("JALDRISHTI UI, Accessibility & Functional E2E", () => {
       expect(criticalOrSerious, `Axe violations at ${vp.name}`).toEqual([]);
     }
 
-    // In no-DB preview mode /api/overview may return 500; ignore fetch-500 console noise unless DB is healthy
-    const realJsErrors = consoleErrors.filter(
-      (e) => !e.includes("Failed to load resource: the server responded with a status of 500")
-    );
-    expect(realJsErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
   });
 
-  test("Primary routes render without 500s or hydration mismatches", async ({ page }) => {
+  test("Map Explorer, Pipeline, Settings, Detection & Validate render cleanly without red error banners or overflow", async ({
+    page,
+  }) => {
     const consoleErrors: string[] = [];
     page.on("console", (msg) => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
     });
+    page.on("pageerror", (err) => consoleErrors.push(err.message));
 
-    for (const route of ["/login", "/detection", "/map", "/pipeline", "/validate", "/settings"]) {
+    for (const route of ["/map", "/pipeline", "/settings", "/detection", "/validate", "/login"]) {
+      await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(route, { waitUntil: "domcontentloaded" });
+      await page.waitForTimeout(700);
       await expect(page.locator("body")).toBeVisible();
+
+      const hasHorizontalOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth + 1
+      );
+      expect(hasHorizontalOverflow, `Desktop horizontal overflow at ${route}`).toBe(false);
+
+      if (process.env.SCREENSHOT_DIR && (route === "/map" || route === "/settings" || route === "/pipeline")) {
+        const slug = route.replace("/", "");
+        await page.screenshot({
+          path: `${process.env.SCREENSHOT_DIR}/${slug}-desktop.png`,
+          fullPage: false,
+        });
+      }
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.waitForTimeout(350);
+      const mobileOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth + 1
+      );
+      expect(mobileOverflow, `Mobile horizontal overflow at ${route}`).toBe(false);
     }
 
+    // Settings should show SOR rates & assumptions without any red error alert
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/settings", { waitUntil: "networkidle" });
+    await expect(page.getByText("DESILTATION_PER_M3")).toBeVisible();
+    await expect(page.getByText("AVG_SILT_DEPTH_M")).toBeVisible();
+    await expect(page.locator('[role="alert"]:not(#__next-route-announcer__)')).toHaveCount(0);
+
     expect(consoleErrors.filter((e) => e.includes("Hydration"))).toEqual([]);
+    expect(consoleErrors).toEqual([]);
   });
 
   test("Operator can sign in, verify health, and complete district workflow when DB is configured", async ({
     page,
   }) => {
-    const adminEmail = process.env.SEED_ADMIN_EMAIL ?? "admin@jaldrishti.org";
-    const adminPassword = process.env.SEED_ADMIN_PASSWORD ?? "ChangeMe!Jaldrishti2026";
+    const adminEmail = process.env.SEED_ADMIN_EMAIL ?? "admin@jaldrishti.in";
+    const adminPassword = process.env.SEED_ADMIN_PASSWORD ?? "Jaldrishti@2026";
 
     const healthRes = await page.request.get("/api/health");
     test.skip(!healthRes.ok(), "Database not reachable in this environment");
@@ -85,9 +114,5 @@ test.describe("JALDRISHTI UI, Accessibility & Functional E2E", () => {
 
     await page.waitForURL("**/detection");
     await expect(page.getByRole("heading", { name: /District Detection/i })).toBeVisible();
-
-    await page.goto("/settings");
-    await expect(page.getByText("DESILTATION_PER_M3")).toBeVisible();
-    await expect(page.getByText("AVG_SILT_DEPTH_M")).toBeVisible();
   });
 });

@@ -17,4 +17,7 @@
 - **Sentinel-2 MRV & Cryptographic Verification (`/monitor/[id]`, `/verify/[sha256]`)**: Before/after satellite delta monitoring and canonical SHA-256 MRV PDF certificates with QR public verification.
 
 ## Quick Start
+> [!IMPORTANT]
+> On Windows, avoid running `npm install` or `next start` inside a OneDrive-synced folder if OneDrive locks or corrupts native `.dll.node` binaries; place the repository in `C:\dev\jaldrishti` (or pause OneDrive sync for `node_modules`). Note that `prisma/schema.prisma` uses `engineType = "client"` with `@prisma/adapter-pg` for cross-architecture Windows x64/ARM64 compatibility.
+
 See [docs/RUNBOOK.md](./docs/RUNBOOK.md), [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md), [docs/DATA_SOURCES.md](./docs/DATA_SOURCES.md), and [docs/FORMULAS.md](./docs/FORMULAS.md).

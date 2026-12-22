@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { extractClientIp, recordAuditLog } from "@/lib/audit";
 import { requireRole } from "@/lib/auth";
 import { enqueueJob } from "@/lib/cache/jobQueue";
-import { prisma } from "@/lib/db";
+import { isDatabaseConfigured, prisma } from "@/lib/db";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { apiError, ROLE_CAPABILITIES } from "@/lib/rbac";
 import { runDetectionJob } from "@/lib/services/scanRunner";
@@ -11,16 +11,20 @@ import { scanJobSchema } from "@/lib/zod-schemas";
 
 export const runtime = "nodejs";
 
-export async function GET(req: NextRequest) {
-  const auth = await requireRole(req, ROLE_CAPABILITIES.ANY_AUTHENTICATED);
-  if (auth.error) return auth.error;
-
-  const jobs = await prisma.detectionJob.findMany({
-    take: 20,
-    orderBy: { createdAt: "desc" },
-  });
-
-  return NextResponse.json({ jobs });
+export async function GET() {
+  if (!isDatabaseConfigured()) {
+    return NextResponse.json({ jobs: [], dbConnected: false });
+  }
+  try {
+    const jobs = await prisma.detectionJob.findMany({
+      take: 20,
+      orderBy: { createdAt: "desc" },
+    });
+    return NextResponse.json({ jobs, dbConnected: true });
+  } catch (err) {
+    console.error("[/api/jobs/scan] GET failed:", err);
+    return NextResponse.json({ jobs: [], dbConnected: false });
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -65,7 +69,6 @@ export async function POST(req: NextRequest) {
     ip: extractClientIp(req),
   });
 
-  // Trigger asynchronous execution in background without blocking HTTP response
   void runDetectionJob(job.id);
 
   return NextResponse.json(

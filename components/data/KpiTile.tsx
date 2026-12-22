@@ -22,27 +22,27 @@ export function KpiTile({
       variant={variant}
       interactive
       padding="md"
-      className={cn("min-h-[144px] flex flex-col justify-between", className)}
+      className={cn("min-h-[144px] flex flex-col justify-between min-w-0", className)}
     >
-      <div className="flex items-start justify-between gap-2">
+      <div className="space-y-2 min-w-0">
         <span
           className={cn(
-            "font-mono text-[11px] uppercase tracking-[0.14em]",
+            "block font-mono text-[11px] uppercase tracking-[0.14em] truncate",
             variant === "light" ? "text-darkText/75" : "text-aqua"
           )}
         >
           {label}
         </span>
-        {badge}
+        {badge ? <div className="max-w-full overflow-hidden">{badge}</div> : null}
       </div>
-      <div className="mt-3">
+      <div className="mt-3 min-w-0">
         <p className="font-display text-4xl sm:text-5xl leading-none tabular-metrics tracking-tight">
           {value}
         </p>
         {sublabel ? (
           <p
             className={cn(
-              "mt-2 font-mono text-xs line-clamp-1",
+              "mt-2 font-mono text-xs truncate",
               variant === "light" ? "text-darkText/75" : "text-inkMuted"
             )}
           >

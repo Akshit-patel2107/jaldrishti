@@ -7,11 +7,16 @@ const globalForPrisma = globalThis as unknown as {
   pgPool: Pool | undefined;
 };
 
+export function isDatabaseConfigured(): boolean {
+  const url = process.env.DATABASE_URL ?? "";
+  return Boolean(url && !url.includes("[YOUR-PASSWORD]") && url.startsWith("postgres"));
+}
+
 function getPgPool(): Pool {
   if (!globalForPrisma.pgPool) {
     const connectionString = process.env.DATABASE_URL;
-    if (!connectionString) {
-      throw new Error("DATABASE_URL environment variable is not set");
+    if (!connectionString || connectionString.includes("[YOUR-PASSWORD]")) {
+      throw new Error("DATABASE_URL is not configured with a valid database password");
     }
     const useSsl =
       connectionString.includes("supabase.co") ||
@@ -19,6 +24,7 @@ function getPgPool(): Pool {
     globalForPrisma.pgPool = new Pool({
       connectionString,
       max: 10,
+      connectionTimeoutMillis: 6000,
       ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
     });
   }

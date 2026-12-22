@@ -1,7 +1,9 @@
 "use client";
 
+import "maplibre-gl/dist/maplibre-gl.css";
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { formatNumber } from "@/lib/utils";
 
 export interface DistrictHotspot {
@@ -15,139 +17,272 @@ export interface DistrictHotspot {
   scoredCount: number;
   rechargeM3Yr: number;
   avgCompositeScore: number | null;
-}
-
-// Bounding projection over India (68E..97.5E, 6.5N..37.2N)
-function projectIndia(lat: number, lng: number): { x: number; y: number } {
-  const minLng = 67.5;
-  const maxLng = 98.0;
-  const minLat = 6.5;
-  const maxLat = 37.5;
-  const x = ((lng - minLng) / (maxLng - minLng)) * 360 + 20;
-  const y = ((maxLat - lat) / (maxLat - minLat)) * 380 + 20;
-  return { x, y };
+  boundaryGeoJson?: unknown;
 }
 
 export function IndiaHotspotMap({ hotspots }: { hotspots: DistrictHotspot[] }) {
+  const router = useRouter();
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const [hovered, setHovered] = useState<DistrictHotspot | null>(null);
+  const [webglError, setWebglError] = useState(false);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    let cancelled = false;
+    let mapInstance: import("maplibre-gl").Map | null = null;
+    let ro: ResizeObserver | null = null;
+
+    void (async () => {
+      try {
+        const maplibregl = (await import("maplibre-gl")).default;
+        if (cancelled) return;
+
+        const map = new maplibregl.Map({
+          container,
+          center: [78.6, 23.2],
+          zoom: 3.65,
+          attributionControl: false,
+          interactive: true,
+          style: {
+            version: 8,
+            sources: {
+              esri: {
+                type: "raster",
+                tiles: [
+                  "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+                ],
+                tileSize: 256,
+                maxzoom: 18,
+              },
+              hillshade: {
+                type: "raster",
+                tiles: ["https://tile.opentopomap.org/{z}/{x}/{y}.png"],
+                tileSize: 256,
+                maxzoom: 17,
+              },
+            },
+            layers: [
+              {
+                id: "esri-sat",
+                type: "raster",
+                source: "esri",
+                paint: {
+                  "raster-brightness-max": 0.62,
+                  "raster-contrast": 0.2,
+                  "raster-saturation": -0.15,
+                },
+              },
+              {
+                id: "topo-relief",
+                type: "raster",
+                source: "hillshade",
+                paint: {
+                  "raster-opacity": 0.25,
+                },
+              },
+            ],
+          },
+        });
+
+        map.on("error", (ev) => {
+          if (ev?.error && String(ev.error).toLowerCase().includes("webgl")) {
+            setWebglError(true);
+          }
+        });
+
+        map.on("load", () => {
+          if (cancelled) return;
+
+          const boundaryFeatures = hotspots
+            .filter((d) => Boolean(d.boundaryGeoJson))
+            .map((d) => ({
+              type: "Feature" as const,
+              geometry: d.boundaryGeoJson as GeoJSON.Geometry,
+              properties: { id: d.id, name: d.name },
+            }));
+
+          if (boundaryFeatures.length > 0) {
+            map.addSource("district-boundaries", {
+              type: "geojson",
+              data: { type: "FeatureCollection", features: boundaryFeatures },
+            });
+            map.addLayer({
+              id: "district-fill",
+              type: "fill",
+              source: "district-boundaries",
+              paint: {
+                "fill-color": "#38BDF8",
+                "fill-opacity": 0.16,
+              },
+            });
+            map.addLayer({
+              id: "district-outline",
+              type: "line",
+              source: "district-boundaries",
+              paint: {
+                "line-color": "#5EEAD4",
+                "line-width": 1.5,
+              },
+            });
+          }
+
+          const pointFeatures = hotspots.map((d) => ({
+            type: "Feature" as const,
+            geometry: {
+              type: "Point" as const,
+              coordinates: [d.lng, d.lat],
+            },
+            properties: {
+              id: d.id,
+              name: d.name,
+              state: d.state,
+              count: d.waterBodyCount,
+              score: d.avgCompositeScore ?? -1,
+            },
+          }));
+
+          map.addSource("hotspots", {
+            type: "geojson",
+            data: { type: "FeatureCollection", features: pointFeatures },
+          });
+
+          map.addLayer({
+            id: "hotspot-glow",
+            type: "circle",
+            source: "hotspots",
+            paint: {
+              "circle-color": [
+                "case",
+                [">=", ["get", "score"], 70],
+                "#A3E635",
+                [">=", ["get", "score"], 40],
+                "#38BDF8",
+                "#F59E0B",
+              ],
+              "circle-radius": 15,
+              "circle-opacity": 0.28,
+            },
+          });
+
+          map.addLayer({
+            id: "hotspot-core",
+            type: "circle",
+            source: "hotspots",
+            paint: {
+              "circle-color": [
+                "case",
+                [">=", ["get", "score"], 70],
+                "#A3E635",
+                [">=", ["get", "score"], 40],
+                "#38BDF8",
+                "#F59E0B",
+              ],
+              "circle-radius": 6.5,
+              "circle-stroke-width": 2,
+              "circle-stroke-color": "#04151B",
+            },
+          });
+
+          map.on("click", "hotspot-core", (e) => {
+            const id = e.features?.[0]?.properties?.id as string | undefined;
+            if (id) router.push(`/map?districtId=${encodeURIComponent(id)}`);
+          });
+
+          map.on("mouseenter", "hotspot-core", (e) => {
+            map.getCanvas().style.cursor = "pointer";
+            const id = e.features?.[0]?.properties?.id as string | undefined;
+            const found = hotspots.find((h) => h.id === id) ?? null;
+            setHovered(found);
+          });
+
+          map.on("mouseleave", "hotspot-core", () => {
+            map.getCanvas().style.cursor = "";
+            setHovered(null);
+          });
+        });
+
+        ro = new ResizeObserver(() => map.resize());
+        ro.observe(container);
+        mapInstance = map;
+      } catch {
+        setWebglError(true);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      ro?.disconnect();
+      mapInstance?.remove();
+    };
+  }, [hotspots, router]);
 
   return (
-    <div className="relative w-full">
-      <div className="flex items-center justify-between mb-3">
-        <span className="font-mono text-xs uppercase tracking-widest text-aqua">
-          District Cohort Nodes ({hotspots.length})
+    <div className="relative w-full space-y-3">
+      <div className="flex items-center justify-between gap-2 min-w-0">
+        <span className="font-mono text-xs uppercase tracking-widest text-aqua truncate">
+          Satellite Relief Hotspots ({hotspots.length})
         </span>
         {hovered ? (
-          <span className="font-mono text-xs text-rechargeLime tabular-metrics">
-            {hovered.name}, {hovered.state}: {hovered.waterBodyCount} structures
+          <span className="font-mono text-xs text-rechargeLime tabular-metrics truncate">
+            {hovered.name}, {hovered.state}: {hovered.waterBodyCount} sites
           </span>
         ) : (
-          <span className="font-mono text-[11px] text-inkMuted">Select node to open Map Explorer</span>
+          <span className="font-mono text-[11px] text-inkMuted truncate">
+            ESRI Imagery + PostGIS
+          </span>
         )}
       </div>
 
-      <div className="relative rounded-control bg-abyss/70 border border-white/10 p-3">
-        <svg
-          viewBox="0 0 400 420"
-          className="w-full max-h-[340px] mx-auto"
-          role="img"
-          aria-label="India district water body restoration hotspot map"
-        >
-          {/* Simplified India geographic silhouette path for spatial reference */}
-          <path
-            d="M 145 32 L 178 24 L 204 42 L 194 74 L 216 98 L 254 128 L 308 134 L 336 116 L 368 128 L 352 165 L 326 184 L 318 164 L 288 168 L 274 205 L 238 232 L 214 274 L 182 325 L 160 392 L 138 386 L 125 335 L 108 265 L 94 220 L 66 205 L 54 176 L 84 164 L 78 132 L 106 105 L 124 72 Z"
-            fill="rgba(20, 107, 128, 0.16)"
-            stroke="rgba(125, 211, 252, 0.35)"
-            strokeWidth="1.4"
-          />
-
-          {/* Subtle lat/lon graticule */}
-          {[100, 190, 280, 360].map((y) => (
-            <line
-              key={`h-${y}`}
-              x1="20"
-              y1={y}
-              x2="380"
-              y2={y}
-              stroke="rgba(255,255,255,0.05)"
-              strokeDasharray="3 4"
+      <div className="relative rounded-control overflow-hidden border border-white/15 bg-deep h-[310px]">
+        {webglError ? (
+          <div className="relative w-full h-full">
+            <img
+              src="/media/satellite-terrain.jpg"
+              alt="India watershed satellite relief"
+              className="w-full h-full object-cover opacity-75"
             />
-          ))}
-          {[100, 200, 300].map((x) => (
-            <line
-              key={`v-${x}`}
-              x1={x}
-              y1="20"
-              x2={x}
-              y2="400"
-              stroke="rgba(255,255,255,0.05)"
-              strokeDasharray="3 4"
-            />
-          ))}
-
-          {hotspots.map((d) => {
-            const { x, y } = projectIndia(d.lat, d.lng);
-            const r = Math.min(13, Math.max(5, 4 + Math.sqrt(d.waterBodyCount) * 0.8));
-            return (
-              <Link key={d.id} href={`/map?districtId=${encodeURIComponent(d.id)}`}>
-                <g
-                  onMouseEnter={() => setHovered(d)}
-                  onMouseLeave={() => setHovered(null)}
-                  className="cursor-pointer"
-                >
-                  <circle
-                    cx={x}
-                    cy={y}
-                    r={r + 5}
-                    fill="rgba(163, 230, 53, 0.18)"
-                    className="motion-safe:animate-pulse"
-                  />
-                  <circle
-                    cx={x}
-                    cy={y}
-                    r={r}
-                    fill="#A3E635"
-                    stroke="#04151B"
-                    strokeWidth="1.5"
-                  />
-                  <text
-                    x={x + r + 5}
-                    y={y + 3}
-                    fill="#F8FAFC"
-                    fontSize="10"
-                    fontFamily="monospace"
-                  >
-                    {d.name}
-                  </text>
-                </g>
-              </Link>
-            );
-          })}
-        </svg>
-
-        {hotspots.length === 0 ? (
-          <p className="text-center font-mono text-xs text-inkMuted mt-2">
-            No district polygons ingested yet. Run a district scan to populate live nodes.
-          </p>
-        ) : (
-          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {hotspots.slice(0, 4).map((d) => (
-              <Link
-                key={d.id}
-                href={`/map?districtId=${encodeURIComponent(d.id)}`}
-                className="flex items-center justify-between rounded-control bg-panel/60 border border-white/10 px-3 py-2 text-xs hover:border-cyanEnergy transition-colors"
-              >
-                <span className="font-medium text-inkLight truncate">
-                  {d.name}, {d.state}
-                </span>
-                <span className="font-mono text-aqua tabular-metrics shrink-0">
-                  {formatNumber(d.waterBodyCount)} sites
-                </span>
-              </Link>
-            ))}
+            <div className="absolute inset-0 bg-abyss/55 flex items-end p-4">
+              <p className="font-mono text-xs text-inkLight">
+                Interactive satellite relief requires WebGL; select a district node below.
+              </p>
+            </div>
           </div>
+        ) : (
+          <div
+            ref={containerRef}
+            className="w-full h-full"
+            aria-label="India satellite relief hotspot map"
+          />
         )}
       </div>
+
+      {hotspots.length === 0 ? (
+        <p className="text-center font-mono text-xs text-inkMuted">
+          No district cohorts ingested yet.{" "}
+          <Link href="/detection" className="text-cyanEnergy underline">
+            Scan a district in /detection
+          </Link>
+        </p>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {hotspots.slice(0, 4).map((d) => (
+            <Link
+              key={d.id}
+              href={`/map?districtId=${encodeURIComponent(d.id)}`}
+              className="min-w-0 flex items-center justify-between gap-2 rounded-control bg-abyss/70 border border-white/10 px-3 py-2 text-xs hover:border-cyanEnergy transition-colors"
+            >
+              <span className="font-medium text-inkLight truncate">
+                {d.name}, {d.state}
+              </span>
+              <span className="font-mono text-aqua tabular-metrics shrink-0">
+                {formatNumber(d.waterBodyCount)} sites
+              </span>
+            </Link>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

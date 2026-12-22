@@ -1,21 +1,36 @@
+import { UserRole } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { extractClientIp, recordAuditLog } from "@/lib/audit";
-import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/db";
+import { getCurrentUser, requireRole } from "@/lib/auth";
+import { isDatabaseConfigured, prisma } from "@/lib/db";
+import { DEFAULT_ASSUMPTIONS } from "@/lib/hydro/baselineConfig";
 import { apiError, ROLE_CAPABILITIES } from "@/lib/rbac";
 import { assumptionUpdateSchema } from "@/lib/zod-schemas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET(req: NextRequest) {
-  const auth = await requireRole(req, ROLE_CAPABILITIES.ANY_AUTHENTICATED);
-  if (auth.error) return auth.error;
+export async function GET() {
+  const user = await getCurrentUser();
+  const isAdmin = user?.role === UserRole.ADMIN;
 
-  const assumptions = await prisma.planningAssumption.findMany({
-    orderBy: { key: "asc" },
-  });
-  return NextResponse.json({ assumptions });
+  if (!isDatabaseConfigured()) {
+    return NextResponse.json({ assumptions: DEFAULT_ASSUMPTIONS, isAdmin, dbConnected: false });
+  }
+
+  try {
+    const assumptions = await prisma.planningAssumption.findMany({
+      orderBy: { key: "asc" },
+    });
+    return NextResponse.json({
+      assumptions: assumptions.length > 0 ? assumptions : DEFAULT_ASSUMPTIONS,
+      isAdmin,
+      dbConnected: true,
+    });
+  } catch (err) {
+    console.error("[/api/settings/assumptions] GET failed:", err);
+    return NextResponse.json({ assumptions: DEFAULT_ASSUMPTIONS, isAdmin, dbConnected: false });
+  }
 }
 
 export async function PUT(req: NextRequest) {

@@ -1,16 +1,49 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
+import { isDatabaseConfigured, prisma } from "@/lib/db";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+function emptyOverview(dbConnected: boolean, notice?: string) {
+  return {
+    data: [],
+    meta: { total: 0, dbConnected, ...(notice ? { notice } : {}) },
+    aggregates: {
+      totalStructures: 0,
+      enrichedCount: 0,
+      validatedCount: 0,
+      scoredCount: 0,
+      monitoringCount: 0,
+      highPriorityCount: 0,
+      totalRechargeM3Yr: 0,
+      totalCostInr: 0,
+      avgCostPerM3Inr: null,
+      avgCompositeScore: null,
+      lastExternalSyncAt: null,
+      lastExternalProvider: null,
+    },
+    topRecommendation: null,
+    hotspots: [],
+    latestObservations: [],
+    latestValidations: [],
+  };
+}
+
 export async function GET() {
+  if (!isDatabaseConfigured()) {
+    return NextResponse.json(
+      emptyOverview(false, "Database password not configured in .env yet.")
+    );
+  }
+
   try {
     const [
       totalStructures,
       enrichedCount,
       validatedCount,
+      monitoringCount,
       districts,
+      districtBoundaries,
       latestScores,
       latestObservations,
       latestValidations,
@@ -21,6 +54,7 @@ export async function GET() {
       prisma.waterBody.count({
         where: { status: { in: ["VALIDATED", "PLANNED", "RESTORED", "MONITORING"] } },
       }),
+      prisma.waterBody.count({ where: { status: "MONITORING" } }),
       prisma.district.findMany({
         select: {
           id: true,
@@ -33,6 +67,9 @@ export async function GET() {
         },
         orderBy: { updatedAt: "desc" },
       }),
+      prisma.$queryRaw<Array<{ id: string; geojson: string | null }>>`
+        SELECT id, ST_AsGeoJSON(boundary) AS geojson FROM "District" WHERE boundary IS NOT NULL
+      `,
       prisma.$queryRaw<
         Array<{
           waterBodyId: string;
@@ -41,9 +78,13 @@ export async function GET() {
           districtId: string;
           districtName: string;
           state: string;
+          lat: number;
+          lng: number;
           areaM2: number;
           catchmentAreaM2: number | null;
           elevationM: number | null;
+          rainfallMmYr: number | null;
+          soilHsg: string | null;
           rechargeM3Yr: number;
           costInr: number;
           costPerM3Inr: number;
@@ -57,9 +98,13 @@ export async function GET() {
           w."districtId",
           d."name" AS "districtName",
           w."state",
+          w."lat",
+          w."lng",
           w."areaM2",
           w."catchmentAreaM2",
           w."elevationM",
+          w."rainfallMmYr",
+          w."soilHsg",
           s."rechargeM3Yr",
           s."costInr",
           s."costPerM3Inr",
@@ -70,7 +115,7 @@ export async function GET() {
         ORDER BY s."waterBodyId", s."computedAt" DESC
       `,
       prisma.waterIndexObservation.findMany({
-        take: 12,
+        take: 16,
         orderBy: { acquiredAt: "desc" },
         include: {
           waterBody: { select: { id: true, name: true, type: true } },
@@ -89,9 +134,21 @@ export async function GET() {
       }),
     ]);
 
+    const boundaryMap = new Map<string, unknown>();
+    for (const row of districtBoundaries) {
+      if (row.geojson) {
+        try {
+          boundaryMap.set(row.id, JSON.parse(row.geojson));
+        } catch {
+          // ignore malformed geojson
+        }
+      }
+    }
+
     const sortedScores = [...latestScores].sort((a, b) => b.compositeScore - a.compositeScore);
     const totalRechargeM3Yr = sortedScores.reduce((acc, s) => acc + s.rechargeM3Yr, 0);
     const totalCostInr = sortedScores.reduce((acc, s) => acc + s.costInr, 0);
+    const highPriorityCount = sortedScores.filter((s) => s.compositeScore >= 70).length;
     const avgCostPerM3Inr =
       totalRechargeM3Yr > 0 ? Math.round((totalCostInr / totalRechargeM3Yr) * 100) / 100 : null;
     const avgCompositeScore =
@@ -101,7 +158,6 @@ export async function GET() {
           ) / 10
         : null;
 
-    // Group district hotspots from real scored cohorts
     const districtRollup = new Map<
       string,
       { rechargeM3Yr: number; costInr: number; scoreSum: number; scoredCount: number }
@@ -134,17 +190,22 @@ export async function GET() {
         rechargeM3Yr: roll ? Math.round(roll.rechargeM3Yr) : 0,
         avgCompositeScore:
           roll && roll.scoredCount > 0 ? Math.round((roll.scoreSum / roll.scoredCount) * 10) / 10 : null,
+        boundaryGeoJson: boundaryMap.get(d.id) ?? null,
       };
     });
 
     const topRecommendation = sortedScores[0] ?? null;
 
     return NextResponse.json({
+      data: sortedScores.slice(0, 12),
+      meta: { total: totalStructures, dbConnected: true },
       aggregates: {
         totalStructures,
         enrichedCount,
         validatedCount,
         scoredCount: sortedScores.length,
+        monitoringCount,
+        highPriorityCount,
         totalRechargeM3Yr: Math.round(totalRechargeM3Yr),
         totalCostInr: Math.round(totalCostInr),
         avgCostPerM3Inr,
@@ -183,10 +244,9 @@ export async function GET() {
       })),
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to load overview metrics";
+    console.error("[/api/overview] Database query failed:", err);
     return NextResponse.json(
-      { error: { code: "OVERVIEW_ERROR", message } },
-      { status: 500 }
+      emptyOverview(false, "Database temporarily unreachable. Check .env DATABASE_URL.")
     );
   }
 }

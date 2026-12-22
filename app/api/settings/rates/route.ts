@@ -1,21 +1,36 @@
+import { UserRole } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { extractClientIp, recordAuditLog } from "@/lib/audit";
-import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/db";
+import { getCurrentUser, requireRole } from "@/lib/auth";
+import { isDatabaseConfigured, prisma } from "@/lib/db";
+import { DEFAULT_UNIT_RATES } from "@/lib/hydro/baselineConfig";
 import { apiError, ROLE_CAPABILITIES } from "@/lib/rbac";
 import { unitRateUpdateSchema } from "@/lib/zod-schemas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET(req: NextRequest) {
-  const auth = await requireRole(req, ROLE_CAPABILITIES.ANY_AUTHENTICATED);
-  if (auth.error) return auth.error;
+export async function GET() {
+  const user = await getCurrentUser();
+  const isAdmin = user?.role === UserRole.ADMIN;
 
-  const rates = await prisma.unitRate.findMany({
-    orderBy: [{ code: "asc" }, { state: "asc" }, { effectiveFrom: "desc" }],
-  });
-  return NextResponse.json({ rates });
+  if (!isDatabaseConfigured()) {
+    return NextResponse.json({ rates: DEFAULT_UNIT_RATES, isAdmin, dbConnected: false });
+  }
+
+  try {
+    const rates = await prisma.unitRate.findMany({
+      orderBy: [{ code: "asc" }, { state: "asc" }, { effectiveFrom: "desc" }],
+    });
+    return NextResponse.json({
+      rates: rates.length > 0 ? rates : DEFAULT_UNIT_RATES,
+      isAdmin,
+      dbConnected: true,
+    });
+  } catch (err) {
+    console.error("[/api/settings/rates] GET failed:", err);
+    return NextResponse.json({ rates: DEFAULT_UNIT_RATES, isAdmin, dbConnected: false });
+  }
 }
 
 export async function PUT(req: NextRequest) {
@@ -37,33 +52,34 @@ export async function PUT(req: NextRequest) {
   const data = parsed.data;
   const effectiveFrom = new Date(data.effectiveFrom);
 
-  const saved = data.id
-    ? await prisma.unitRate.update({
-        where: { id: data.id },
-        data: {
-          label: data.label,
-          unit: data.unit,
-          rateInr: data.rateInr,
-          state: data.state ?? null,
-          effectiveFrom,
-          sourceCitation: data.sourceCitation,
-          isActive: data.isActive,
-          updatedByUserId: auth.user.id,
-        },
-      })
-    : await prisma.unitRate.create({
-        data: {
-          code: data.code,
-          label: data.label,
-          unit: data.unit,
-          rateInr: data.rateInr,
-          state: data.state ?? null,
-          effectiveFrom,
-          sourceCitation: data.sourceCitation,
-          isActive: data.isActive,
-          updatedByUserId: auth.user.id,
-        },
-      });
+  const saved =
+    data.id && !data.id.startsWith("baseline-")
+      ? await prisma.unitRate.update({
+          where: { id: data.id },
+          data: {
+            label: data.label,
+            unit: data.unit,
+            rateInr: data.rateInr,
+            state: data.state ?? null,
+            effectiveFrom,
+            sourceCitation: data.sourceCitation,
+            isActive: data.isActive,
+            updatedByUserId: auth.user.id,
+          },
+        })
+      : await prisma.unitRate.create({
+          data: {
+            code: data.code,
+            label: data.label,
+            unit: data.unit,
+            rateInr: data.rateInr,
+            state: data.state ?? null,
+            effectiveFrom,
+            sourceCitation: data.sourceCitation,
+            isActive: data.isActive,
+            updatedByUserId: auth.user.id,
+          },
+        });
 
   await recordAuditLog({
     userId: auth.user.id,

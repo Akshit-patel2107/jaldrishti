@@ -74,7 +74,6 @@ export default function DetectionPage() {
     role: string;
     email: string;
   } | null>(null);
-  const [quickSigningIn, setQuickSigningIn] = useState(false);
 
   function authHeaders(): HeadersInit {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -95,12 +94,32 @@ export default function DetectionPage() {
         ...(signal ? { signal } : {}),
         ...(tok ? { headers: { Authorization: `Bearer ${tok}` } } : {}),
       };
-      const [jobsRes, sitesRes, meRes] = await Promise.all([
+      let [jobsRes, sitesRes, meRes] = await Promise.all([
         fetch("/api/jobs/scan", reqInit),
         fetch("/api/waterbodies?pageSize=25", reqInit),
         fetch("/api/auth/me", reqInit),
       ]);
       if (signal?.aborted) return;
+
+      if (meRes.status === 401) {
+        const refRes = await fetch("/api/auth/refresh", {
+          method: "POST",
+          credentials: "include",
+          signal,
+        });
+        if (refRes.ok) {
+          const refJson = (await refRes.json()) as { token?: string };
+          if (refJson.token && typeof window !== "undefined") {
+            window.localStorage.setItem("jaldrishti_auth_token", refJson.token);
+          }
+          [jobsRes, sitesRes, meRes] = await Promise.all([
+            fetch("/api/jobs/scan", reqInit),
+            fetch("/api/waterbodies?pageSize=25", reqInit),
+            fetch("/api/auth/me", reqInit),
+          ]);
+        }
+      }
+
       if (jobsRes.ok) {
         const j = (await jobsRes.json()) as { jobs: DetectionJobRow[] };
         setRecentJobs(j.jobs ?? []);
@@ -120,38 +139,6 @@ export default function DetectionPage() {
       console.warn("[/detection] Non-fatal initial refresh:", err);
     }
   }, []);
-
-  async function handleQuickOperatorSession() {
-    setQuickSigningIn(true);
-    setErrorMsg(null);
-    try {
-      const res = await fetch("/api/auth/quick-login", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ role: "ADMIN" }),
-      });
-      const json = (await res.json()) as {
-        user?: { name: string; role: string; email: string };
-        token?: string;
-        error?: { message?: string };
-      };
-      if (!res.ok) {
-        setErrorMsg(json.error?.message ?? `Quick sign-in failed (HTTP ${res.status}).`);
-        return;
-      }
-      if (json.token && typeof window !== "undefined") {
-        window.localStorage.setItem("jaldrishti_auth_token", json.token);
-      }
-      setOperatorUser(json.user ?? null);
-      await loadJobsAndSites();
-    } catch (err) {
-      console.error("[/detection] Quick sign-in failed:", err);
-      setErrorMsg("Network error creating local operator session.");
-    } finally {
-      setQuickSigningIn(false);
-    }
-  }
 
   useEffect(() => {
     const ac = new AbortController();
@@ -296,19 +283,17 @@ export default function DetectionPage() {
 
         <div className="shrink-0">
           {operatorUser ? (
-            <div className="inline-flex items-center gap-2 rounded-full border border-rechargeLime/40 bg-panel/80 px-4 py-2 font-mono text-xs text-rechargeLime">
-              <span>{operatorUser.role}</span>
-              <span className="text-inkLight">• {operatorUser.email}</span>
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#398B78]/40 bg-[#FFFFFF] px-4 py-2 font-mono text-xs text-[#294C40]">
+              <span className="font-semibold">{operatorUser.role}</span>
+              <span className="text-[#52645C]">• {operatorUser.email}</span>
             </div>
           ) : (
-            <button
-              type="button"
-              disabled={quickSigningIn}
-              onClick={() => void handleQuickOperatorSession()}
-              className="min-h-[44px] inline-flex items-center gap-2 rounded-full bg-rechargeLime text-darkText px-4 font-mono text-xs font-semibold hover:bg-limeDeep disabled:opacity-60"
+            <Link
+              href="/login?callbackUrl=%2Fdetection"
+              className="min-h-[44px] inline-flex items-center gap-2 rounded-full bg-[#294C40] text-[#F4EBD8] px-4 font-mono text-xs font-semibold hover:bg-[#398B78]"
             >
-              {quickSigningIn ? "Activating session..." : "Quick Sign In (Local Admin)"}
-            </button>
+              Sign In to Scan
+            </Link>
           )}
         </div>
       </div>

@@ -4,6 +4,25 @@ import { isDatabaseConfigured, prisma } from "@/lib/db";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+function classifyDbError(err: unknown): { code: string; message: string } {
+  const rawMsg = err instanceof Error ? err.message : "Database health check failed";
+  const errCode = (err as { code?: string })?.code ?? "";
+
+  if (errCode === "ECONNREFUSED" || rawMsg.includes("ECONNREFUSED")) {
+    return { code: "ECONNREFUSED", message: "PostgreSQL refused connection on configured host/port." };
+  }
+  if (errCode === "ETIMEDOUT" || rawMsg.includes("ETIMEDOUT") || rawMsg.toLowerCase().includes("timeout")) {
+    return { code: "ETIMEDOUT", message: "Database connection timed out." };
+  }
+  if (errCode === "ENOTFOUND" || rawMsg.includes("ENOTFOUND")) {
+    return { code: "ENOTFOUND", message: "Database host could not be resolved via DNS." };
+  }
+  if (rawMsg.toLowerCase().includes("password authentication failed")) {
+    return { code: "AUTH_FAILED", message: "Database credentials rejected by PostgreSQL." };
+  }
+  return { code: "DB_UNAVAILABLE", message: rawMsg };
+}
+
 export async function GET() {
   if (!isDatabaseConfigured()) {
     return NextResponse.json(
@@ -39,15 +58,12 @@ export async function GET() {
     });
   } catch (err) {
     console.error("[/api/health] DB health check failed:", err);
-    const message = err instanceof Error ? err.message : "Database health check failed";
+    const classified = classifyDbError(err);
     return NextResponse.json(
       {
         ok: false,
         db: "disconnected",
-        error: {
-          code: "DB_UNAVAILABLE",
-          message,
-        },
+        error: classified,
       },
       { status: 503 }
     );

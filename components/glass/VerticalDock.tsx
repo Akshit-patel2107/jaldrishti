@@ -14,6 +14,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { JaldrishtiEmblem } from "@/components/brand/JaldrishtiEmblem";
 import { cn } from "@/lib/utils";
 
 const DOCK_ITEMS = [
@@ -40,14 +41,29 @@ export function VerticalDock() {
           expanded ? "w-44" : "w-14 items-center"
         )}
       >
-        <button
-          type="button"
-          onClick={() => setExpanded((v) => !v)}
-          aria-label={expanded ? "Collapse sidebar" : "Expand sidebar"}
-          className="w-10 h-8 rounded-control bg-[#EDF4EC] border border-[#B9D9CC] text-[#52645C] hover:text-[#1E2F2A] flex items-center justify-center self-end mb-1"
+        <div
+          className={cn(
+            "flex items-center w-full pb-1.5 mb-0.5 border-b border-[#DCEBDD]",
+            expanded ? "justify-between px-1" : "flex-col gap-1.5 justify-center"
+          )}
         >
-          {expanded ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-        </button>
+          <Link href="/" aria-label="JALDRISHTI Home" className="flex items-center gap-2 shrink-0">
+            <JaldrishtiEmblem variant="primary" size={24} />
+            {expanded ? (
+              <span className="font-serif text-xs font-semibold uppercase tracking-[0.14em] text-[#294C40]">
+                JALDRISHTI
+              </span>
+            ) : null}
+          </Link>
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            aria-label={expanded ? "Collapse sidebar" : "Expand sidebar"}
+            className="w-8 h-7 rounded-control bg-[#EDF4EC] border border-[#B9D9CC] text-[#52645C] hover:text-[#1E2F2A] flex items-center justify-center"
+          >
+            {expanded ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+          </button>
+        </div>
 
         {DOCK_ITEMS.map((item) => {
           const Icon = item.icon;

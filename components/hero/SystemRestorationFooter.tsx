@@ -2,10 +2,11 @@
 
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { ArrowRight, Compass, MapPin, ShieldCheck, Users } from "lucide-react";
+import { ArrowRight, Compass, MapPin, Users } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { JaldrishtiEmblem } from "@/components/brand/JaldrishtiEmblem";
 import { AnimatedCounter } from "@/components/data/AnimatedCounter";
 import type { MapWaterBodyItem } from "@/components/map/MapExplorer";
 import { Skeleton } from "@/components/states/Skeleton";
@@ -478,12 +479,18 @@ export function SystemRestorationFooter({
         </div>
 
         {/* Full Attribution Documentary Footer */}
-        <footer className="bg-[#344B45] border-t border-[#B9D9CC]/25 px-4 sm:px-8 py-12 text-[#DCEBDD]">
-          <div className="mx-auto max-w-[1280px] flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8">
+        <footer className="relative overflow-hidden bg-[#294C40] border-t border-[#D7B66C]/25 px-4 sm:px-8 py-12 text-[#F4EBD8]">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-4 top-1/2 -translate-y-1/2 opacity-[0.07]"
+          >
+            <JaldrishtiEmblem variant="mono-light" size={140} />
+          </div>
+          <div className="relative z-10 mx-auto max-w-[1280px] flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8">
             <div className="space-y-2 max-w-xl">
               <div className="flex items-center gap-2.5">
-                <ShieldCheck className="w-4 h-4 text-[#E9B94D]" aria-hidden="true" />
-                <span className="font-serif text-xl font-semibold text-[#F5F8F2]">
+                <JaldrishtiEmblem variant="mono-light" size={28} />
+                <span className="font-serif text-xl font-semibold uppercase tracking-[0.14em] text-[#F4EBD8]">
                   JALDRISHTI · Hydro-MRV India
                 </span>
               </div>

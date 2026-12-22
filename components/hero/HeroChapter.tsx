@@ -5,6 +5,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ArrowDown, Compass, Layers } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
+import { JaldrishtiEmblem } from "@/components/brand/JaldrishtiEmblem";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -144,9 +145,10 @@ export function HeroChapter({ overview }: { overview: OverviewPayloadHero | null
       >
         <p
           data-hero-reveal
-          className="font-mono text-xs uppercase tracking-[0.24em] text-[#E9B94D]"
+          className="inline-flex items-center justify-center gap-2 font-mono text-xs uppercase tracking-[0.24em] text-[#D7B66C]"
         >
-          JALDRISHTI · Hydro-MRV India
+          <JaldrishtiEmblem variant="mono-light" size={20} />
+          <span>JALDRISHTI · Hydro-MRV India</span>
         </p>
 
         <h1

@@ -1,10 +1,11 @@
 "use client";
 
-import { Droplets, LogOut, MapPin, Menu, Shield, User, X } from "lucide-react";
+import { LogOut, MapPin, Menu, Shield, User, X } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { JaldrishtiBrandLockup } from "@/components/brand/JaldrishtiEmblem";
 import { cn } from "@/lib/utils";
 import { AuthModal } from "./AuthModal";
 
@@ -95,35 +96,12 @@ export function GlassNav() {
               : "bg-[#FFFFFF]/95 text-[#1E2F2A] border border-[#B9D9CC] backdrop-blur-md shadow-[0_10px_28px_rgba(30,47,42,0.08)]"
           )}
         >
-          <Link href="/" className="flex items-center gap-2.5 shrink-0 min-h-[44px]">
-            <span
-              className={cn(
-                "w-9 h-9 rounded-full flex items-center justify-center border",
-                overHero
-                  ? "bg-[#398B78]/30 border-[#B9D9CC]/45 text-[#DCEBDD]"
-                  : "bg-[#DCEBDD] border-[#B9D9CC] text-[#344B45]"
-              )}
-            >
-              <Droplets className="w-4 h-4" aria-hidden="true" />
-            </span>
-            <div className="leading-none">
-              <span
-                className={cn(
-                  "font-serif text-xl sm:text-2xl font-semibold tracking-tight",
-                  overHero ? "text-[#F5F8F2]" : "text-[#1E2F2A]"
-                )}
-              >
-                JALDRISHTI
-              </span>
-              <span
-                className={cn(
-                  "hidden sm:block font-mono text-[9px] tracking-[0.2em] uppercase mt-0.5",
-                  overHero ? "text-[#DCEBDD]/90" : "text-[#52645C]"
-                )}
-              >
-                Hydro-MRV India
-              </span>
-            </div>
+          <Link href="/" className="flex items-center shrink-0 min-h-[44px]">
+            <JaldrishtiBrandLockup
+              tone={overHero ? "light" : "dark"}
+              emblemVariant={overHero ? "mono-light" : "primary"}
+              size={34}
+            />
           </Link>
 
           <ul className="hidden lg:flex items-center gap-1">
@@ -218,7 +196,15 @@ export function GlassNav() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => signOut({ callbackUrl: "/" })}
+                  onClick={async () => {
+                    await fetch("/api/auth/logout", { method: "POST", credentials: "include" }).catch(
+                      () => undefined
+                    );
+                    if (typeof window !== "undefined") {
+                      window.localStorage.removeItem("jaldrishti_auth_token");
+                    }
+                    await signOut({ callbackUrl: "/login" });
+                  }}
                   aria-label="Sign out"
                   className={cn(
                     "min-w-[44px] min-h-[44px] rounded-full border flex items-center justify-center transition-colors",
@@ -291,9 +277,15 @@ export function GlassNav() {
               {session?.user ? (
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
                     setMobileOpen(false);
-                    void signOut({ callbackUrl: "/" });
+                    await fetch("/api/auth/logout", { method: "POST", credentials: "include" }).catch(
+                      () => undefined
+                    );
+                    if (typeof window !== "undefined") {
+                      window.localStorage.removeItem("jaldrishti_auth_token");
+                    }
+                    await signOut({ callbackUrl: "/login" });
                   }}
                   className="text-xs font-mono text-[#D97868] min-h-[44px] px-3"
                 >

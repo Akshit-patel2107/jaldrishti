@@ -1,4 +1,6 @@
-import { Document, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
+import { Document, Image, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
+import fs from "node:fs";
+import path from "node:path";
 import React from "react";
 import { HYDRO_FORMULA_VERSION } from "../hydro/recharge";
 
@@ -29,15 +31,19 @@ export interface DprPlanExportData {
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 32, backgroundColor: "#FFFFFF", color: "#082F49", fontSize: 9 },
+  page: { padding: 32, backgroundColor: "#FFFFFF", color: "#1E2F2A", fontSize: 9 },
   titleBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
     borderBottomWidth: 2,
-    borderBottomColor: "#0E4A5C",
+    borderBottomColor: "#294C40",
     paddingBottom: 10,
     marginBottom: 14,
   },
-  title: { fontSize: 16, fontWeight: 700, color: "#04151B" },
-  sub: { fontSize: 9, color: "#146B80", marginTop: 2 },
+  emblem: { width: 28, height: 28 },
+  title: { fontSize: 15, fontWeight: 700, color: "#294C40" },
+  sub: { fontSize: 9, color: "#5B9E9E", marginTop: 2 },
   kpiGrid: { flexDirection: "row", gap: 8, marginBottom: 14 },
   kpiBox: {
     flex: 1,
@@ -75,6 +81,9 @@ const styles = StyleSheet.create({
 });
 
 export async function renderDprPlanPdfBuffer(data: DprPlanExportData): Promise<Buffer> {
+  const iconPath = path.resolve(process.cwd(), "public/icon-192x192.png");
+  const hasBrandIcon = fs.existsSync(iconPath);
+
   const doc = React.createElement(
     Document,
     null,
@@ -84,10 +93,15 @@ export async function renderDprPlanPdfBuffer(data: DprPlanExportData): Promise<B
       React.createElement(
         View,
         { style: styles.titleBar },
+        hasBrandIcon ? React.createElement(Image, { src: iconPath, style: styles.emblem }) : null,
         React.createElement(
-          Text,
-          { style: styles.title },
-          `JALDRISHTI // DETAILED PROJECT REPORT (DPR) — ${data.planName}`
+          View,
+          null,
+          React.createElement(
+            Text,
+            { style: styles.title },
+            `JALDRISHTI // DETAILED PROJECT REPORT (DPR) — ${data.planName}`
+          )
         ),
         React.createElement(
           Text,

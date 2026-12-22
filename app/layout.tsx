@@ -28,12 +28,22 @@ export const metadata: Metadata = {
   title: "JALDRISHTI — Traditional Water Heritage & Geospatial Hydro-MRV",
   description:
     "Reimagining India's traditional water heritage through artificial intelligence, Sentinel-2 satellite intelligence, GIS hydrology, and community participation.",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon-32x32.png", sizes: "32x32", type: "image/png" },
+      { url: "/icon-192x192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon-512x512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#344B45",
+  themeColor: "#294C40",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

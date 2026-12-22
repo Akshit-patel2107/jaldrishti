@@ -3,6 +3,13 @@
 @tailwind utilities;
 
 :root {
+  /* JALDRISHTI Official Brand Palette (Brand Marks, Headers & Badges Only) */
+  --brand-heritage-green: #294C40;
+  --brand-sandstone-gold: #D7B66C;
+  --brand-water-teal: #5B9E9E;
+  --brand-warm-ivory: #F4EBD8;
+  --brand-earth-brown: #8B7355;
+
   --bg-primary: #F5F8F2;
   --bg-secondary: #EDF4EC;
   --green-soft: #DCEBDD;

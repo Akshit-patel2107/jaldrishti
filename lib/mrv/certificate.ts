@@ -1,4 +1,5 @@
 import { Document, Image, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
+import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import QRCode from "qrcode";
@@ -45,19 +46,21 @@ export interface MrvEvidencePayload {
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 36, backgroundColor: "#F8FAFC", color: "#082F49", fontSize: 10 },
+  page: { padding: 36, backgroundColor: "#F5F8F2", color: "#1E2F2A", fontSize: 10 },
   header: {
     borderBottomWidth: 2,
-    borderBottomColor: "#0E4A5C",
+    borderBottomColor: "#294C40",
     paddingBottom: 12,
     marginBottom: 16,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
   },
-  brand: { fontSize: 18, fontWeight: 700, color: "#04151B" },
-  subtitle: { fontSize: 9, color: "#146B80", marginTop: 2 },
-  certNo: { fontSize: 10, fontWeight: 700, color: "#0E4A5C" },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  emblem: { width: 28, height: 28 },
+  brand: { fontSize: 17, fontWeight: 700, color: "#294C40", letterSpacing: 1.5 },
+  subtitle: { fontSize: 9, color: "#5B9E9E", marginTop: 2 },
+  certNo: { fontSize: 10, fontWeight: 700, color: "#294C40" },
   section: { marginBottom: 14 },
   sectionTitle: {
     fontSize: 11,
@@ -93,6 +96,8 @@ export async function generateMrvCertificatePdf(params: {
   const { payload, verificationUrl } = params;
   const sha256 = computeCanonicalSha256(payload);
   const qrDataUrl = await QRCode.toDataURL(verificationUrl, { margin: 1, width: 160 });
+  const iconPath = path.resolve(process.cwd(), "public/icon-192x192.png");
+  const hasBrandIcon = existsSync(iconPath);
 
   const doc = React.createElement(
     Document,
@@ -105,12 +110,17 @@ export async function generateMrvCertificatePdf(params: {
         { style: styles.header },
         React.createElement(
           View,
-          null,
-          React.createElement(Text, { style: styles.brand }, "JALDRISHTI // MRV CERTIFICATE"),
+          { style: styles.brandRow },
+          hasBrandIcon ? React.createElement(Image, { src: iconPath, style: styles.emblem }) : null,
           React.createElement(
-            Text,
-            { style: styles.subtitle },
-            "Sentinel-2 L2A Satellite Verification of Traditional Water Body Restoration"
+            View,
+            null,
+            React.createElement(Text, { style: styles.brand }, "JALDRISHTI // MRV CERTIFICATE"),
+            React.createElement(
+              Text,
+              { style: styles.subtitle },
+              "HYDRO-MRV INDIA · Sentinel-2 L2A Satellite Verification"
+            )
           )
         ),
         React.createElement(Text, { style: styles.certNo }, payload.certificateNo)

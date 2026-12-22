@@ -1,8 +1,7 @@
 import bcrypt from "bcryptjs";
-import { encode } from "next-auth/jwt";
 import { NextRequest, NextResponse } from "next/server";
-import { recordAuditLog, extractClientIp } from "@/lib/audit";
-import { setSessionCookie, verifyCsrfOrigin } from "@/lib/auth";
+import { extractClientIp, recordAuditLog } from "@/lib/audit";
+import { issueDbSessionAndCookies, verifyCsrfOrigin } from "@/lib/auth";
 import { isDatabaseConfigured, prisma } from "@/lib/db";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { apiError } from "@/lib/rbac";
@@ -38,18 +37,15 @@ export async function POST(req: NextRequest) {
 
   const parsed = loginSchema.safeParse(body);
   if (!parsed.success) {
-    return apiError(400, "VALIDATION_ERROR", "Invalid credentials payload", parsed.error.flatten());
+    return apiError(400, "VALIDATION_ERROR", "Invalid email or password format", parsed.error.flatten());
   }
 
   try {
     const user = await prisma.user.findUnique({
       where: { email: parsed.data.email.toLowerCase() },
     });
-    if (!user) {
+    if (!user || !user.isActive) {
       return apiError(401, "INVALID_CREDENTIALS", "Invalid email or password");
-    }
-    if (!user.isActive) {
-      return apiError(403, "ACCOUNT_DISABLED", "Account disabled by administrator");
     }
 
     const ok = await bcrypt.compare(parsed.data.password, user.passwordHash);
@@ -57,21 +53,26 @@ export async function POST(req: NextRequest) {
       return apiError(401, "INVALID_CREDENTIALS", "Invalid email or password");
     }
 
-    const secret = process.env.NEXTAUTH_SECRET ?? process.env.AUTH_SECRET;
-    if (!secret) {
-      return apiError(500, "CONFIG_ERROR", "Session secret not configured");
-    }
-
-    const token = await encode({
-      token: {
+    const res = NextResponse.json({
+      user: {
         id: user.id,
         email: user.email,
         name: user.name,
         role: user.role,
-        sub: user.id,
       },
-      secret,
-      maxAge: 60 * 60 * 24 * 7,
+      authenticated: true,
+    });
+
+    const { accessToken } = await issueDbSessionAndCookies({
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+      },
+      req,
+      res,
+      ipAddress: ip,
     });
 
     await recordAuditLog({
@@ -83,22 +84,25 @@ export async function POST(req: NextRequest) {
       ip,
     });
 
-    const res = NextResponse.json({
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role,
+    return NextResponse.json(
+      {
+        user: {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          role: user.role,
+        },
+        token: accessToken,
+        authenticated: true,
       },
-      token,
-    });
-    return setSessionCookie(res, token, req);
+      { status: 200, headers: res.headers }
+    );
   } catch (err) {
     console.error("[/api/auth/login] Unexpected error:", err);
     return apiError(
       500,
       "LOGIN_INTERNAL_ERROR",
-      err instanceof Error ? err.message : "Database authentication query failed"
+      err instanceof Error ? err.message : "Authentication failed due to server error"
     );
   }
 }

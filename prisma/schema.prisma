@@ -114,11 +114,13 @@ model User {
   phone                  String?               @unique
   passwordHash           String
   name                   String
-  role                   UserRole              @default(VIEWER)
+  role                   UserRole              @default(CITIZEN)
   isActive               Boolean               @default(true)
   createdByAdminId       String?
+  lastLoginAt            DateTime?             @db.Timestamptz(6)
   createdAt              DateTime              @default(now()) @db.Timestamptz(6)
   updatedAt              DateTime              @updatedAt @db.Timestamptz(6)
+  sessions               AuthSession[]
   detectionJobs          DetectionJob[]
   siteMeasurements       SiteMeasurement[]
   updatedRates           UnitRate[]
@@ -129,6 +131,24 @@ model User {
   citizenComplaints      Complaint[]           @relation("CitizenComplaints")
   assignedComplaints     Complaint[]           @relation("AssignedValidatorComplaints")
   complaintEvents        ComplaintEvent[]
+
+  @@index([email])
+}
+
+model AuthSession {
+  id               String    @id @default(cuid())
+  userId           String
+  refreshTokenHash String    @unique
+  userAgent        String?
+  ipAddress        String?
+  expiresAt        DateTime  @db.Timestamptz(6)
+  revokedAt        DateTime? @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@map("sessions")
 }
 
 model OtpCode {

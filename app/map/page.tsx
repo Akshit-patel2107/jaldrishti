@@ -8,7 +8,6 @@ import {
   ClipboardCheck,
   Compass,
   Download,
-  Droplets,
   ExternalLink,
   Globe,
   Layers,
@@ -28,6 +27,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { JaldrishtiBrandLockup } from "@/components/brand/JaldrishtiEmblem";
 import { AuthModal } from "@/components/glass/AuthModal";
 import type {
   GlobeViewMode,
@@ -596,16 +596,8 @@ function MapCommandCenterInner() {
 
       {/* Top Floating Bar */}
       <header className="absolute top-3 inset-x-3 lg:inset-x-4 z-40 h-14 sm:h-16 glass-dark rounded-full px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-4">
-        <Link href="/" className="flex items-center gap-2 shrink-0 min-w-0">
-          <span className="w-8 h-8 rounded-full bg-cyanEnergy/20 border border-cyanEnergy/45 flex items-center justify-center shrink-0">
-            <Droplets className="w-4 h-4 text-cyanEnergy" />
-          </span>
-          <div className="leading-none hidden sm:block">
-            <span className="font-display text-xl tracking-wider text-inkLight">JALDRISHTI</span>
-            <span className="block font-mono text-[9px] text-aqua tracking-widest uppercase">
-              HYDRO-MRV INDIA
-            </span>
-          </div>
+        <Link href="/" className="flex items-center shrink-0 min-w-0">
+          <JaldrishtiBrandLockup tone="dark" size={32} />
         </Link>
 
         <div className="relative flex-1 max-w-md min-w-0">
@@ -1119,12 +1111,12 @@ function MapCommandCenterInner() {
       ) : null}
 
       {/* Persistent Google Maps / Open Datasets Compliance & Attribution Bar */}
-      <footer className="hidden lg:flex items-center justify-between px-4 py-1 absolute bottom-0 inset-x-0 z-20 bg-[#344B45]/95 border-t border-[#B9D9CC]/25 font-mono text-[10px] text-[#DCEBDD] pointer-events-none">
-        <span>
+      <footer className="hidden lg:flex items-center justify-between gap-4 px-4 py-1 absolute bottom-0 inset-x-0 z-20 bg-[#344B45]/95 border-t border-[#B9D9CC]/25 font-mono text-[9.5px] whitespace-nowrap text-[#DCEBDD] pointer-events-none">
+        <span className="truncate">
           © Google Maps Platform • © OpenStreetMap contributors • © CARTO Basemaps • Copernicus
           Sentinel-2 • JRC GSW 1.4 • WWF HydroSHEDS • NASA POWER • ISRIC SoilGrids
         </span>
-        <span className="text-[#E9B94D]">
+        <span className="text-[#E9B94D] shrink-0">
           Pilot Center: 9.9252°N, 78.1198°E (Madurai) • Data Tags: OBSERVED_SATELLITE / MODELLED_ESTIMATE
         </span>
       </footer>

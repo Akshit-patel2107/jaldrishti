@@ -10,8 +10,21 @@ import {
 import { z } from "zod";
 
 export const loginSchema = z.object({
-  email: z.string().email().max(255),
+  email: z.string().trim().email().max(255),
   password: z.string().min(8).max(128),
+});
+
+export const registerSchema = z.object({
+  name: z.string().trim().min(2, "Name must be at least 2 characters").max(120),
+  email: z.string().trim().email("Enter a valid email address").max(255),
+  password: z.string().min(8, "Password must be at least 8 characters").max(128),
+});
+
+export const adminUpdateUserSchema = z.object({
+  userId: z.string().min(1),
+  isActive: z.boolean().optional(),
+  role: z.nativeEnum(UserRole).optional(),
+  newPassword: z.string().min(8).max(128).optional(),
 });
 
 export const otpRequestSchema = z.object({

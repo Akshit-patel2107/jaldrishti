@@ -13,9 +13,11 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "db:generate": "prisma generate",
+    "db:push": "prisma db push",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "tsx --env-file=.env prisma/seed.ts",
     "ingest:initial": "tsx --env-file=.env scripts/ingest-initial.ts",
+    "bootstrap": "powershell -ExecutionPolicy Bypass -File scripts/bootstrap.ps1",
     "postinstall": "prisma generate"
   },
   "dependencies": {
@@ -35,6 +37,7 @@
     "clsx": "2.1.1",
     "framer-motion": "11.18.2",
     "geotiff": "2.1.3",
+    "lenis": "^1.3.32",
     "lucide-react": "0.475.0",
     "maplibre-gl": "4.7.1",
     "next": "14.2.25",

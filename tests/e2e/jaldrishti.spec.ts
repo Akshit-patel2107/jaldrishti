@@ -60,7 +60,23 @@ test.describe("JALDRISHTI UI, Accessibility & Functional E2E", () => {
     });
     page.on("pageerror", (err) => consoleErrors.push(err.message));
 
-    for (const route of ["/map", "/pipeline", "/settings", "/detection", "/validate", "/login"]) {
+    for (const route of [
+      "/map",
+      "/pipeline",
+      "/settings",
+      "/detection",
+      "/validate",
+      "/complaints",
+      "/lost",
+      "/cascade",
+      "/lifecycle",
+      "/digital-twin",
+      "/impact",
+      "/csr",
+      "/portal",
+      "/assistant",
+      "/login",
+    ]) {
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(route, { waitUntil: "domcontentloaded" });
       await page.waitForTimeout(700);

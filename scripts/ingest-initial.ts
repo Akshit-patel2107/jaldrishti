@@ -1,8 +1,10 @@
-import { MeasurementKind, Prisma, WaterBodySource, WaterBodyStatus } from "@prisma/client";
+import { CascadeLinkMethod, MeasurementKind, Prisma, WaterBodySource, WaterBodyStatus } from "@prisma/client";
 import crypto from "node:crypto";
 import { prisma } from "../lib/db";
+import { fetchJrcGswForSite } from "../lib/external/jrcGsw";
 import { resolveDistrictFromNominatim } from "../lib/external/nominatim";
 import { fetchWaterBodiesFromOverpass } from "../lib/external/overpass";
+import { deriveDemCascadeLinks } from "../lib/geo/cascade";
 import { enrichWaterBodyById } from "../lib/services/enrichment";
 import { recomputeDistrictScores } from "../lib/services/scoringService";
 
@@ -162,10 +164,57 @@ async function bootstrap() {
       }
     }
 
-    console.info(`[4/4] Recomputing cohort scores for ${d.name}...`);
+    console.info(`[4/4] Recomputing cohort scores & deriving DEM cascades for ${d.name}...`);
     const scoreSummary = await recomputeDistrictScores(districtRecord.id);
+    const enrichedSites = await prisma.waterBody.findMany({
+      where: { districtId: districtRecord.id, elevationM: { not: null } },
+      include: { scoreSnapshots: { take: 1, orderBy: { computedAt: "desc" } } },
+    });
+    for (const s of enrichedSites.slice(0, 4)) {
+      const jrc = await fetchJrcGswForSite({ lat: s.lat, lng: s.lng, areaM2: s.areaM2 });
+      if (jrc.ok) {
+        await prisma.waterBody.update({
+          where: { id: s.id },
+          data: {
+            jrcHistoricalOccurrencePct: jrc.data.occurrencePct,
+            jrcSeasonality: jrc.data.seasonalityMonths,
+          },
+        });
+      }
+    }
+    const cascades = deriveDemCascadeLinks(
+      enrichedSites.map((s) => ({
+        id: s.id,
+        name: s.name,
+        type: s.type,
+        lat: s.lat,
+        lng: s.lng,
+        elevationM: s.elevationM,
+        areaM2: s.areaM2,
+        rechargeM3Yr: s.scoreSnapshots[0]?.rechargeM3Yr ?? null,
+        communityDependency: s.communityDependency,
+      }))
+    );
+    for (const edge of cascades) {
+      await prisma.cascadeLink.upsert({
+        where: { upstreamId_downstreamId: { upstreamId: edge.upstreamId, downstreamId: edge.downstreamId } },
+        update: { confidence: edge.confidence },
+        create: {
+          upstreamId: edge.upstreamId,
+          downstreamId: edge.downstreamId,
+          linkMethod: CascadeLinkMethod.DEM_DERIVED,
+          confidence: edge.confidence,
+          downstreamBenefitJson: {
+            distanceKm: edge.distanceKm,
+            elevationDropM: edge.elevationDropM,
+            estimatedOverflowCaptureM3Yr: edge.estimatedOverflowCaptureM3Yr,
+            floodBufferScore: edge.floodBufferScore,
+          },
+        },
+      });
+    }
     console.info(
-      `  Cohort complete: ${scoreSummary.scoredCount} scored, ${scoreSummary.incompleteCount} incomplete.`
+      `  Cohort complete: ${scoreSummary.scoredCount} scored, ${cascades.length} cascade links.`
     );
   }
 

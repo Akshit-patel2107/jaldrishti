@@ -1,15 +1,15 @@
 "use client";
 
-import { AlertCircle, ArrowRight, Lock, Mail, ShieldCheck, X } from "lucide-react";
+import { AlertCircle, ArrowRight, Lock, Mail, Phone, ShieldCheck, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { loginSchema } from "@/lib/zod-schemas";
 
 const QUICK_OPERATORS = [
   { label: "Admin Operator", email: "admin@jaldrishti.in", role: "ADMIN" },
-  { label: "Govt Planner", email: "planner@jaldrishti.in", role: "GOVT_PLANNER" },
-  { label: "CSR Funder", email: "csr@jaldrishti.in", role: "CSR_FUNDER" },
+  { label: "Govt Official", email: "official@jaldrishti.in", role: "OFFICIAL" },
   { label: "Field Validator", email: "validator@jaldrishti.in", role: "FIELD_VALIDATOR" },
+  { label: "Citizen Reporter", email: "citizen@jaldrishti.in", role: "CITIZEN" },
 ] as const;
 
 export function AuthModal({
@@ -20,8 +20,16 @@ export function AuthModal({
   onClose: () => void;
 }) {
   const router = useRouter();
+  const [tab, setTab] = useState<"PASSWORD" | "OTP">("PASSWORD");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+
+  // Phone + Demo OTP state
+  const [phone, setPhone] = useState("+919000000007");
+  const [otpCode, setOtpCode] = useState("");
+  const [demoOtpHint, setDemoOtpHint] = useState<string | null>(null);
+  const [otpRequested, setOtpRequested] = useState(false);
+
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -65,9 +73,54 @@ export function AuthModal({
     }
   }
 
-  function handleSubmit(e: FormEvent) {
+  async function handleRequestOtp() {
+    setErrorMsg(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/otp/request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone }),
+      });
+      const j = (await res.json()) as {
+        demoOtp?: string;
+        isDemo?: boolean;
+        error?: { message?: string };
+      };
+      if (!res.ok) {
+        setErrorMsg(j.error?.message ?? "Failed to request OTP.");
+        return;
+      }
+      setOtpRequested(true);
+      if (j.demoOtp) {
+        setDemoOtpHint(j.demoOtp);
+        setOtpCode(j.demoOtp);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleVerifyOtp(e: FormEvent) {
     e.preventDefault();
-    void submitCredentials(email, password);
+    setErrorMsg(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/otp/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone, code: otpCode }),
+      });
+      const j = (await res.json()) as { error?: { message?: string } };
+      if (!res.ok) {
+        setErrorMsg(j.error?.message ?? "OTP verification failed.");
+        return;
+      }
+      onClose();
+      window.location.reload();
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -92,12 +145,27 @@ export function AuthModal({
           <span>JALDRISHTI // OPERATOR AUTH</span>
         </div>
 
-        <h2 id="auth-modal-title" className="font-display text-4xl uppercase leading-none mb-2">
+        <h2 id="auth-modal-title" className="font-display text-4xl uppercase leading-none mb-3">
           Sign In
         </h2>
-        <p className="text-xs text-inkMuted mb-5">
-          Authenticate with RBAC credentials or select a seeded local operator role.
-        </p>
+
+        <div className="flex rounded-full bg-abyss/80 p-1 mb-4 font-mono text-xs">
+          {(["PASSWORD", "OTP"] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => {
+                setTab(t);
+                setErrorMsg(null);
+              }}
+              className={`flex-1 py-1.5 rounded-full transition-colors ${
+                tab === t ? "bg-rechargeLime text-darkText font-bold" : "text-inkMuted"
+              }`}
+            >
+              {t === "PASSWORD" ? "Credentials" : "Phone + Demo OTP"}
+            </button>
+          ))}
+        </div>
 
         {errorMsg ? (
           <div
@@ -109,15 +177,19 @@ export function AuthModal({
           </div>
         ) : null}
 
-        <form onSubmit={handleSubmit} className="space-y-3" noValidate>
-          <div>
-            <label htmlFor="modal-email" className="block font-mono text-[11px] text-inkMuted mb-1">
-              Email
-            </label>
+        {tab === "PASSWORD" ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submitCredentials(email, password);
+            }}
+            className="space-y-3"
+            noValidate
+          >
             <div className="relative">
               <Mail className="w-4 h-4 text-inkMuted absolute left-3 top-1/2 -translate-y-1/2" />
               <input
-                id="modal-email"
+                aria-label="Email"
                 type="email"
                 required
                 value={email}
@@ -126,16 +198,11 @@ export function AuthModal({
                 className="w-full min-h-[44px] rounded-control bg-abyss/80 border border-white/15 pl-9 pr-3 text-sm text-inkLight"
               />
             </div>
-          </div>
 
-          <div>
-            <label htmlFor="modal-pass" className="block font-mono text-[11px] text-inkMuted mb-1">
-              Password
-            </label>
             <div className="relative">
               <Lock className="w-4 h-4 text-inkMuted absolute left-3 top-1/2 -translate-y-1/2" />
               <input
-                id="modal-pass"
+                aria-label="Password"
                 type="password"
                 required
                 value={password}
@@ -144,17 +211,71 @@ export function AuthModal({
                 className="w-full min-h-[44px] rounded-control bg-abyss/80 border border-white/15 pl-9 pr-3 text-sm text-inkLight"
               />
             </div>
-          </div>
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-control bg-rechargeLime text-darkText font-semibold text-xs uppercase tracking-wider hover:bg-limeDeep disabled:opacity-60"
-          >
-            {submitting ? "Signing in..." : "Sign In"}
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </form>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-control bg-rechargeLime text-darkText font-semibold text-xs uppercase tracking-wider hover:bg-limeDeep disabled:opacity-60"
+            >
+              {submitting ? "Signing in..." : "Sign In"}
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleVerifyOtp} className="space-y-3">
+            <div className="flex items-center justify-between font-mono text-[10px] text-amber">
+              <span>MOBILE AUTHENTICATION</span>
+              <span className="rounded-full bg-amber/15 border border-amber/35 px-2 py-0.5">
+                DEMO OTP ENABLED
+              </span>
+            </div>
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Phone className="w-4 h-4 text-inkMuted absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  aria-label="Mobile Number"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+919876543210"
+                  className="w-full min-h-[44px] rounded-control bg-abyss/80 border border-white/15 pl-9 pr-3 font-mono text-xs"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void handleRequestOtp()}
+                className="min-h-[44px] rounded-control border border-cyanEnergy/45 bg-panel px-3 font-mono text-xs text-cyanEnergy"
+              >
+                Send OTP
+              </button>
+            </div>
+
+            {otpRequested ? (
+              <>
+                {demoOtpHint ? (
+                  <p className="font-mono text-[11px] text-rechargeLime">
+                    DEMO OTP Code: <strong>{demoOtpHint}</strong> (server-verified)
+                  </p>
+                ) : null}
+                <input
+                  aria-label="6-digit OTP Code"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value)}
+                  placeholder="Enter 6-digit OTP"
+                  maxLength={6}
+                  className="w-full min-h-[44px] rounded-control bg-abyss/80 border border-white/15 px-3 font-mono text-sm"
+                />
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full min-h-[44px] rounded-control bg-rechargeLime text-darkText font-semibold text-xs uppercase"
+                >
+                  Verify & Sign In
+                </button>
+              </>
+            ) : null}
+          </form>
+        )}
 
         <div className="mt-5 pt-4 border-t border-white/10">
           <p className="font-mono text-[10px] uppercase tracking-widest text-aqua mb-2.5">

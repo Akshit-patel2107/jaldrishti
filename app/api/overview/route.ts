@@ -4,10 +4,10 @@ import { isDatabaseConfigured, prisma } from "@/lib/db";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function emptyOverview(dbConnected: boolean, notice?: string) {
+function emptyOverview(dbConnected: boolean) {
   return {
     data: [],
-    meta: { total: 0, dbConnected, ...(notice ? { notice } : {}) },
+    meta: { total: 0, dbConnected },
     aggregates: {
       totalStructures: 0,
       enrichedCount: 0,
@@ -26,14 +26,13 @@ function emptyOverview(dbConnected: boolean, notice?: string) {
     hotspots: [],
     latestObservations: [],
     latestValidations: [],
+    latestCertificates: [],
   };
 }
 
 export async function GET() {
   if (!isDatabaseConfigured()) {
-    return NextResponse.json(
-      emptyOverview(false, "Database password not configured in .env yet.")
-    );
+    return NextResponse.json(emptyOverview(false));
   }
 
   try {
@@ -47,12 +46,13 @@ export async function GET() {
       latestScores,
       latestObservations,
       latestValidations,
+      latestCertificates,
       latestSyncRow,
     ] = await Promise.all([
       prisma.waterBody.count(),
       prisma.waterBody.count({ where: { status: { not: "DETECTED" } } }),
       prisma.waterBody.count({
-        where: { status: { in: ["VALIDATED", "PLANNED", "RESTORED", "MONITORING"] } },
+        where: { status: { in: ["VALIDATED", "VERIFIED", "PLANNED", "RESTORING", "RESTORED", "MONITORING"] } },
       }),
       prisma.waterBody.count({ where: { status: "MONITORING" } }),
       prisma.district.findMany({
@@ -85,6 +85,8 @@ export async function GET() {
           elevationM: number | null;
           rainfallMmYr: number | null;
           soilHsg: string | null;
+          slopePct: number | null;
+          lastNdwi: number | null;
           rechargeM3Yr: number;
           costInr: number;
           costPerM3Inr: number;
@@ -105,6 +107,8 @@ export async function GET() {
           w."elevationM",
           w."rainfallMmYr",
           w."soilHsg",
+          w."slopePct",
+          w."lastNdwi",
           s."rechargeM3Yr",
           s."costInr",
           s."costPerM3Inr",
@@ -126,6 +130,13 @@ export async function GET() {
         orderBy: { createdAt: "desc" },
         include: {
           waterBody: { select: { id: true, name: true, type: true } },
+        },
+      }),
+      prisma.mrvCertificate.findMany({
+        take: 4,
+        orderBy: { issuedAt: "desc" },
+        include: {
+          waterBody: { select: { name: true } },
         },
       }),
       prisma.externalFetchCache.findFirst({
@@ -242,11 +253,15 @@ export async function GET() {
         notes: v.notes,
         syncedAt: v.syncedAt.toISOString(),
       })),
+      latestCertificates: latestCertificates.map((c) => ({
+        certificateNo: c.certificateNo,
+        sha256: c.sha256,
+        waterBodyName: c.waterBody.name,
+        issuedAt: c.issuedAt.toISOString(),
+      })),
     });
   } catch (err) {
     console.error("[/api/overview] Database query failed:", err);
-    return NextResponse.json(
-      emptyOverview(false, "Database temporarily unreachable. Check .env DATABASE_URL.")
-    );
+    return NextResponse.json(emptyOverview(false));
   }
 }

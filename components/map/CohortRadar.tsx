@@ -22,10 +22,12 @@ export function CohortRadar({
   selectedName,
   selectedScores,
   cohortAvgScores,
+  showSite = true,
 }: {
   selectedName: string | null;
   selectedScores: CohortRadarScores | null;
   cohortAvgScores: CohortRadarScores;
+  showSite?: boolean;
 }) {
   const data = [
     {
@@ -49,16 +51,20 @@ export function CohortRadar({
       cohort: cohortAvgScores.communityScore,
     },
     {
-      axis: "Low Encroach.",
+      axis: "Low Encroach",
       site: selectedScores ? 100 - selectedScores.encroachmentRiskScore : 0,
       cohort: 100 - cohortAvgScores.encroachmentRiskScore,
     },
   ];
 
   return (
-    <div className="w-full h-[215px]">
+    <div className="w-full h-[210px] overflow-visible">
       <ResponsiveContainer width="100%" height="100%">
-        <RadarChart data={data} outerRadius="56%" margin={{ top: 8, right: 20, bottom: 8, left: 20 }}>
+        <RadarChart
+          data={data}
+          outerRadius="52%"
+          margin={{ top: 10, right: 36, bottom: 10, left: 36 }}
+        >
           <PolarGrid stroke="rgba(255,255,255,0.14)" />
           <PolarAngleAxis
             dataKey="axis"
@@ -72,18 +78,18 @@ export function CohortRadar({
             fill="#38BDF8"
             fillOpacity={0.22}
           />
-          {selectedScores ? (
+          {showSite && selectedScores ? (
             <Radar
               name={selectedName ?? "Selected Site"}
               dataKey="site"
               stroke="#A3E635"
               fill="#A3E635"
-              fillOpacity={0.32}
+              fillOpacity={0.34}
             />
           ) : null}
           <Tooltip
             contentStyle={{
-              backgroundColor: "rgba(4,21,27,0.92)",
+              backgroundColor: "rgba(4,21,27,0.94)",
               borderColor: "rgba(56,189,248,0.4)",
               borderRadius: "10px",
               fontSize: "11px",

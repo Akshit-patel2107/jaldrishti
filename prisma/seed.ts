@@ -10,32 +10,51 @@ async function main() {
   const operators = [
     {
       email: (process.env.SEED_ADMIN_EMAIL ?? "admin@jaldrishti.in").toLowerCase(),
+      phone: "+919000000001",
       name: process.env.SEED_ADMIN_NAME ?? "JALDRISHTI Admin Operator",
       role: UserRole.ADMIN,
       passwordHash: defaultHash,
     },
     {
       email: "admin@jaldrishti.org",
+      phone: "+919000000002",
       name: "JALDRISHTI Administrator",
       role: UserRole.ADMIN,
       passwordHash: defaultHash,
     },
     {
+      email: "official@jaldrishti.in",
+      phone: "+919000000003",
+      name: "District Water Official",
+      role: UserRole.OFFICIAL,
+      passwordHash: defaultHash,
+    },
+    {
       email: "planner@jaldrishti.in",
+      phone: "+919000000004",
       name: "District Water Planner",
       role: UserRole.GOVT_PLANNER,
       passwordHash: defaultHash,
     },
     {
       email: "csr@jaldrishti.in",
+      phone: "+919000000005",
       name: "CSR Impact Funder",
       role: UserRole.CSR_FUNDER,
       passwordHash: defaultHash,
     },
     {
       email: "validator@jaldrishti.in",
+      phone: "+919000000006",
       name: "Panchayat Field Validator",
       role: UserRole.FIELD_VALIDATOR,
+      passwordHash: defaultHash,
+    },
+    {
+      email: "citizen@jaldrishti.in",
+      phone: "+919000000007",
+      name: "Village Citizen Reporter",
+      role: UserRole.CITIZEN,
       passwordHash: defaultHash,
     },
   ];
@@ -44,7 +63,7 @@ async function main() {
   for (const op of operators) {
     const user = await prisma.user.upsert({
       where: { email: op.email },
-      update: { name: op.name, role: op.role },
+      update: { name: op.name, role: op.role, phone: op.phone, isActive: true },
       create: op,
     });
     if (!adminId && op.role === UserRole.ADMIN) {

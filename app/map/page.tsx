@@ -27,6 +27,7 @@ import { AuthModal } from "@/components/glass/AuthModal";
 import { CohortRadar } from "@/components/map/CohortRadar";
 import type { BasemapMode, MapWaterBodyItem } from "@/components/map/MapExplorer";
 import { MapFiltersDrawer, type MapFiltersState } from "@/components/map/MapFiltersDrawer";
+import { TypeDonutChart } from "@/components/map/TypeDonutChart";
 import { Skeleton } from "@/components/states/Skeleton";
 import { formatCompactInr, formatNumber } from "@/lib/utils";
 
@@ -78,15 +79,13 @@ function MapCommandCenterInner() {
 
   const [items, setItems] = useState<MapWaterBodyItem[]>([]);
   const [districts, setDistricts] = useState<Array<{ id: string; name: string; state: string }>>([]);
-  const [recentValidations, setRecentValidations] = useState<
-    Array<{ id: string; waterBodyId: string; waterBodyName: string; validatorName: string; role: string }>
-  >([]);
   const [loading, setLoading] = useState(true);
 
   const [discoverOpen, setDiscoverOpen] = useState(true);
   const [analyticsOpen, setAnalyticsOpen] = useState(true);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [insightsOpen, setInsightsOpen] = useState(false);
+  const [radarTab, setRadarTab] = useState<"SITE" | "COHORT">("SITE");
+  const [showKpiStrip, setShowKpiStrip] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [clockText, setClockText] = useState("--:-- IST");
 
@@ -123,14 +122,12 @@ function MapCommandCenterInner() {
         const json = (await res.json()) as {
           items?: MapWaterBodyItem[];
           districts?: Array<{ id: string; name: string; state: string }>;
-          recentValidations?: typeof recentValidations;
         };
         setItems(json.items ?? []);
         setDistricts(json.districts ?? []);
-        setRecentValidations(json.recentValidations ?? []);
       }
     } catch {
-      // Never surface harsh red error box; empty state handles gracefully
+      // clean empty state handles unpopulated datasets
     } finally {
       setLoading(false);
     }
@@ -178,7 +175,7 @@ function MapCommandCenterInner() {
     const totalCost = scored.reduce((a, b) => a + (b.latestScore?.costInr ?? 0), 0);
     const avgCostPerM3 = totalRecharge > 0 ? totalCost / totalRecharge : 0;
     const validatedCount = filteredItems.filter((i) =>
-      ["VALIDATED", "PLANNED", "RESTORED", "MONITORING"].includes(i.status)
+      ["VALIDATED", "VERIFIED", "PLANNED", "RESTORING", "RESTORED", "MONITORING"].includes(i.status)
     ).length;
     const monitoringCount = filteredItems.filter((i) => i.status === "MONITORING").length;
     const highPriorityCount = scored.filter((i) => (i.latestScore?.compositeScore ?? 0) >= 70).length;
@@ -202,6 +199,15 @@ function MapCommandCenterInner() {
           filteredItems.filter((i) => i.rainfallMmYr !== null).length
         : null;
 
+    const byTypeMap = new Map<string, number>();
+    for (const s of filteredItems) {
+      const val = s.latestScore?.rechargeM3Yr ?? s.areaM2;
+      byTypeMap.set(s.type, (byTypeMap.get(s.type) ?? 0) + val);
+    }
+    const typeBreakdown = Array.from(byTypeMap.entries())
+      .map(([type, value]) => ({ type, value }))
+      .sort((a, b) => b.value - a.value);
+
     return {
       totalRecharge,
       totalCost,
@@ -211,6 +217,7 @@ function MapCommandCenterInner() {
       highPriorityCount,
       avgScores,
       avgRainfall,
+      typeBreakdown,
     };
   }, [filteredItems]);
 
@@ -251,7 +258,6 @@ function MapCommandCenterInner() {
 
   return (
     <div className="relative h-dvh w-screen overflow-hidden bg-abyss text-inkLight">
-      {/* Full-Bleed MapLibre Canvas */}
       <div className="absolute inset-0 z-0">
         <MapExplorer
           items={filteredItems}
@@ -262,7 +268,7 @@ function MapCommandCenterInner() {
         />
       </div>
 
-      {/* A. Top Floating Bar (16px inset, 56-64px height) */}
+      {/* Top Floating Bar */}
       <header className="absolute top-3 inset-x-3 lg:inset-x-4 z-40 h-14 sm:h-16 glass-dark rounded-full px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-4">
         <Link href="/" className="flex items-center gap-2 shrink-0 min-w-0">
           <span className="w-8 h-8 rounded-full bg-cyanEnergy/20 border border-cyanEnergy/45 flex items-center justify-center shrink-0">
@@ -281,7 +287,7 @@ function MapCommandCenterInner() {
           <input
             type="search"
             aria-label="Search water body, district, OSM ID"
-            placeholder="Search water body, district, OSM ID..."
+            placeholder="Search district, water body, OSM ID..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full min-h-[40px] rounded-full bg-abyss/80 border border-white/15 pl-9 pr-3 text-xs text-inkLight placeholder:text-inkMuted/60 focus:border-cyanEnergy focus:outline-none"
@@ -295,6 +301,18 @@ function MapCommandCenterInner() {
           >
             {clockText}
           </span>
+
+          <button
+            type="button"
+            onClick={() => setShowKpiStrip((v) => !v)}
+            className={`hidden md:inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3 text-xs font-mono ${
+              showKpiStrip
+                ? "border-rechargeLime/50 bg-rechargeLime/15 text-rechargeLime"
+                : "border-white/15 bg-panel/80 text-inkLight"
+            }`}
+          >
+            KPI Strip
+          </button>
 
           <button
             type="button"
@@ -314,7 +332,7 @@ function MapCommandCenterInner() {
             type="button"
             onClick={handleExportCsv}
             disabled={filteredItems.length === 0}
-            className="hidden md:inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/15 bg-abyss/75 px-3 text-xs font-mono text-inkLight hover:border-cyanEnergy disabled:opacity-40"
+            className="hidden lg:inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/15 bg-abyss/75 px-3 text-xs font-mono text-inkLight hover:border-cyanEnergy disabled:opacity-40"
           >
             <Download className="w-3.5 h-3.5 text-aqua" />
             <span>Export CSV</span>
@@ -337,9 +355,8 @@ function MapCommandCenterInner() {
         </div>
       </header>
 
-      {/* B. Left Slim Rail + Floating Discover Panel (Desktop) */}
+      {/* Left Slim Rail + Collapsible TERRA Discover Panel */}
       <aside className="hidden lg:flex absolute top-24 left-4 bottom-4 z-30 gap-3 pointer-events-none">
-        {/* Slim Icon Rail */}
         <nav
           aria-label="Map Workspace Rail"
           className="pointer-events-auto w-14 glass-dark rounded-dock py-3 flex flex-col items-center justify-between shrink-0"
@@ -374,9 +391,8 @@ function MapCommandCenterInner() {
           </button>
         </nav>
 
-        {/* Discover Panel (TERRA EXPLORER Style) */}
         {discoverOpen ? (
-          <div className="pointer-events-auto w-[312px] glass-dark rounded-panel p-4 flex flex-col gap-3 overflow-hidden">
+          <div className="pointer-events-auto w-[304px] glass-dark rounded-panel p-4 flex flex-col gap-3 overflow-hidden">
             <div className="flex items-center justify-between gap-2">
               <h1 className="font-semibold text-sm text-inkLight">Discover Water Bodies</h1>
               <span className="rounded-full bg-panel border border-cyanEnergy/35 px-2.5 py-0.5 font-mono text-[11px] text-aqua tabular-metrics">
@@ -404,32 +420,30 @@ function MapCommandCenterInner() {
               })}
             </div>
 
-            {/* Current Focus Weather/Soil Card */}
             <div className="rounded-control bg-abyss/70 border border-white/10 p-3 text-xs space-y-1">
               <div className="flex items-center justify-between font-mono text-[10px] text-aqua uppercase">
-                <span>Current Focus</span>
-                <span>NASA POWER / SOILGRIDS</span>
+                <span>Active Region</span>
+                <span>NASA POWER / SOIL</span>
               </div>
               <p className="font-semibold text-inkLight truncate">
                 {selectedSite
                   ? `${selectedSite.districtName}, ${selectedSite.state}`
                   : districts[0]
                     ? `${districts[0].name}, ${districts[0].state}`
-                    : "All Ingested Indian Districts"}
+                    : "All Ingested Districts"}
               </p>
               <p className="font-mono text-[11px] text-inkMuted tabular-metrics">
-                Rainfall:{" "}
+                Rain:{" "}
                 {cohortStats.avgRainfall !== null
                   ? `${cohortStats.avgRainfall.toFixed(0)} mm/yr`
-                  : "Pending enrichment"}{" "}
+                  : "Pending"}{" "}
                 • HSG {selectedSite?.soilHsg ?? "—"}
               </p>
             </div>
 
-            {/* Top Ranked Near You List */}
-            <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+            <div className="flex-1 overflow-y-auto scrollbar-none space-y-2 pr-0.5">
               <p className="font-mono text-[10px] uppercase tracking-widest text-inkMuted">
-                Top Ranked Priority Sites
+                Top Ranked Near You
               </p>
               {loading ? (
                 <div className="space-y-2">
@@ -441,7 +455,7 @@ function MapCommandCenterInner() {
                   No structures match current filters.
                 </p>
               ) : (
-                filteredItems.slice(0, 20).map((site) => {
+                filteredItems.slice(0, 24).map((site) => {
                   const isSel = selectedSite?.id === site.id;
                   return (
                     <button
@@ -467,7 +481,7 @@ function MapCommandCenterInner() {
                         <p className="font-mono text-[10px] text-aqua tabular-metrics mt-0.5">
                           {site.latestScore
                             ? `Score ${site.latestScore.compositeScore.toFixed(0)} • ₹${site.latestScore.costPerM3Inr.toFixed(1)}/m3`
-                            : `${formatNumber(site.areaM2)} m2 • Pending survey`}
+                            : `${formatNumber(site.areaM2)} m2 • Survey pending`}
                         </p>
                       </div>
                     </button>
@@ -479,8 +493,8 @@ function MapCommandCenterInner() {
         ) : null}
       </aside>
 
-      {/* D. Right Floating Analytics Column (UrbanOS Style, Desktop) */}
-      <aside className="hidden xl:flex flex-col gap-3 absolute top-24 right-4 max-h-[calc(100dvh-320px)] overflow-y-auto pr-0.5 z-30 w-[310px] pointer-events-none">
+      {/* Right Single Cohesive PlainGIS + Network Planner Analytics Card */}
+      <aside className="hidden xl:flex flex-col gap-2 absolute top-24 right-4 z-30 w-[340px] pointer-events-none">
         <div className="pointer-events-auto flex justify-end">
           <button
             type="button"
@@ -493,83 +507,130 @@ function MapCommandCenterInner() {
         </div>
 
         {analyticsOpen ? (
-          <>
-            <div className="pointer-events-auto glass-dark rounded-panel p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xs font-mono uppercase tracking-wider text-aqua">
-                  Cohort Comparison
+          <div className="pointer-events-auto glass-dark rounded-panel p-4 space-y-4 max-h-[calc(100dvh-300px)] overflow-y-auto scrollbar-none">
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <div className="min-w-0">
+                <p className="font-mono text-[10px] uppercase tracking-widest text-aqua">
+                  PlainGIS // Cohort & Site
+                </p>
+                <h2 className="text-sm font-semibold text-inkLight truncate">
+                  {selectedSite ? selectedSite.name : `${filteredItems.length} Filtered Sites`}
                 </h2>
-                <span className="font-mono text-[10px] text-rechargeLime">
-                  {selectedSite ? "Site vs District" : "Cohort Avg"}
-                </span>
+              </div>
+              <span className="rounded-full bg-panel border border-white/15 px-2.5 py-0.5 font-mono text-[10px] text-rechargeLime shrink-0">
+                {selectedSite?.latestScore
+                  ? `${selectedSite.latestScore.compositeScore.toFixed(0)}/100`
+                  : "COHORT"}
+              </span>
+            </div>
+
+            {/* Two Highlighted PlainGIS Bars */}
+            <div className="space-y-2 text-xs font-mono">
+              <div className="rounded-control bg-abyss/70 border border-white/10 p-2.5">
+                <div className="flex justify-between mb-1">
+                  <span className="text-inkMuted text-[11px]">Est. Recharge</span>
+                  <span className="text-rechargeLime tabular-metrics font-semibold">
+                    {formatNumber(
+                      selectedSite?.latestScore?.rechargeM3Yr ?? cohortStats.totalRecharge
+                    )}{" "}
+                    m3/yr
+                  </span>
+                </div>
+                <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                  <div className="h-full rounded-full bg-rechargeLime w-4/5" />
+                </div>
+              </div>
+
+              <div className="rounded-control bg-abyss/70 border border-white/10 p-2.5">
+                <div className="flex justify-between mb-1">
+                  <span className="text-inkMuted text-[11px]">Cost Efficiency</span>
+                  <span className="text-cyanEnergy tabular-metrics font-semibold">
+                    {selectedSite?.latestScore
+                      ? `₹${selectedSite.latestScore.costPerM3Inr.toFixed(1)} / m3`
+                      : cohortStats.avgCostPerM3 > 0
+                        ? `₹${cohortStats.avgCostPerM3.toFixed(1)} / m3`
+                        : "—"}
+                  </span>
+                </div>
+                <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                  <div className="h-full rounded-full bg-cyanEnergy w-3/4" />
+                </div>
+              </div>
+            </div>
+
+            {/* Structure Type Donut */}
+            <div className="pt-2 border-t border-white/10 space-y-2">
+              <p className="font-mono text-[10px] uppercase tracking-widest text-aqua">
+                Recharge by Structure Type
+              </p>
+              <TypeDonutChart data={cohortStats.typeBreakdown} />
+            </div>
+
+            {/* Unclipped 5-Axis Cohort Radar */}
+            <div className="pt-2 border-t border-white/10 space-y-1">
+              <div className="flex items-center justify-between">
+                <p className="font-mono text-[10px] uppercase tracking-widest text-aqua">
+                  Cohort Comparison
+                </p>
+                <div className="inline-flex rounded-full bg-abyss/80 p-0.5 font-mono text-[10px]">
+                  {(["SITE", "COHORT"] as const).map((tab) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      onClick={() => setRadarTab(tab)}
+                      className={`px-2 py-0.5 rounded-full ${
+                        radarTab === tab ? "bg-rechargeLime text-darkText font-bold" : "text-inkMuted"
+                      }`}
+                    >
+                      {tab === "SITE" ? "Site" : "Cohort"}
+                    </button>
+                  ))}
+                </div>
               </div>
               <CohortRadar
                 selectedName={selectedSite?.name ?? null}
                 selectedScores={selectedSite?.latestScore ?? null}
                 cohortAvgScores={cohortStats.avgScores}
+                showSite={radarTab === "SITE"}
               />
             </div>
 
-            <div className="pointer-events-auto glass-dark rounded-panel p-4 space-y-3">
-              <h2 className="text-xs font-mono uppercase tracking-wider text-aqua">
-                Cohort Impact ({filteredItems.length} sites)
-              </h2>
-              <div className="grid grid-cols-2 gap-2 text-xs font-mono">
-                <div className="rounded-control bg-abyss/70 border border-white/10 p-2.5">
-                  <span className="text-[10px] text-inkMuted block">Total Recharge</span>
-                  <span className="text-sm font-semibold text-rechargeLime tabular-metrics">
-                    {formatNumber(cohortStats.totalRecharge)} m3/yr
-                  </span>
-                </div>
-                <div className="rounded-control bg-abyss/70 border border-white/10 p-2.5">
-                  <span className="text-[10px] text-inkMuted block">Est. Capex</span>
-                  <span className="text-sm font-semibold text-inkLight tabular-metrics">
-                    {formatCompactInr(cohortStats.totalCost)}
-                  </span>
-                </div>
-                <div className="rounded-control bg-abyss/70 border border-white/10 p-2.5">
-                  <span className="text-[10px] text-inkMuted block">Avg ₹ / m3</span>
-                  <span className="text-sm font-semibold text-cyanEnergy tabular-metrics">
-                    {cohortStats.avgCostPerM3 > 0 ? `₹${cohortStats.avgCostPerM3.toFixed(1)}` : "—"}
-                  </span>
-                </div>
-                <div className="rounded-control bg-abyss/70 border border-white/10 p-2.5">
-                  <span className="text-[10px] text-inkMuted block">Validated</span>
-                  <span className="text-sm font-semibold text-aqua tabular-metrics">
-                    {cohortStats.validatedCount}
-                  </span>
-                </div>
-                <div className="rounded-control bg-abyss/70 border border-white/10 p-2.5">
-                  <span className="text-[10px] text-inkMuted block">Monitoring</span>
-                  <span className="text-sm font-semibold text-inkLight tabular-metrics">
-                    {cohortStats.monitoringCount}
-                  </span>
-                </div>
-                <div className="rounded-control bg-abyss/70 border border-white/10 p-2.5">
-                  <span className="text-[10px] text-inkMuted block">Priority ≥70</span>
-                  <span className="text-sm font-semibold text-rechargeLime tabular-metrics">
-                    {cohortStats.highPriorityCount}
-                  </span>
-                </div>
+            {/* 2x3 Cohort Impact Grid */}
+            <div className="pt-2 border-t border-white/10 grid grid-cols-2 gap-2 text-xs font-mono">
+              <div className="rounded-control bg-abyss/70 p-2">
+                <span className="text-[10px] text-inkMuted block">Total Recharge</span>
+                <span className="text-rechargeLime font-semibold tabular-metrics">
+                  {formatNumber(cohortStats.totalRecharge)} m3/yr
+                </span>
               </div>
-
-              <button
-                type="button"
-                onClick={() => setInsightsOpen((v) => !v)}
-                className="w-full min-h-[34px] rounded-control border border-white/15 font-mono text-[11px] text-inkMuted hover:text-inkLight"
-              >
-                {insightsOpen ? "Hide Spatial Insights" : "Show Spatial Insights Strip"}
-              </button>
+              <div className="rounded-control bg-abyss/70 p-2">
+                <span className="text-[10px] text-inkMuted block">Est. Capex</span>
+                <span className="text-inkLight font-semibold tabular-metrics">
+                  {formatCompactInr(cohortStats.totalCost)}
+                </span>
+              </div>
+              <div className="rounded-control bg-abyss/70 p-2">
+                <span className="text-[10px] text-inkMuted block">Validated</span>
+                <span className="text-aqua font-semibold tabular-metrics">
+                  {cohortStats.validatedCount}
+                </span>
+              </div>
+              <div className="rounded-control bg-abyss/70 p-2">
+                <span className="text-[10px] text-inkMuted block">Priority ≥70</span>
+                <span className="text-rechargeLime font-semibold tabular-metrics">
+                  {cohortStats.highPriorityCount}
+                </span>
+              </div>
             </div>
-          </>
+          </div>
         ) : null}
       </aside>
 
-      {/* Bottom-Left Floating Telemetry Card (UrbanOS Style, Desktop) */}
+      {/* Bottom-Left Site Telemetry Card */}
       {selectedSite ? (
         <div
-          className={`hidden lg:block absolute bottom-6 z-20 glass-dark rounded-card p-3.5 text-xs font-mono space-y-1 transition-all ${
-            discoverOpen ? "left-[392px]" : "left-24"
+          className={`hidden lg:block absolute bottom-5 z-20 glass-dark rounded-card p-3.5 text-xs font-mono space-y-1 transition-all ${
+            discoverOpen ? "left-[388px]" : "left-24"
           }`}
         >
           <p className="text-[10px] uppercase tracking-widest text-aqua">Site Telemetry</p>
@@ -589,22 +650,22 @@ function MapCommandCenterInner() {
         </div>
       ) : null}
 
-      {/* E. Bottom Selected-Site Preview Card OR Clean Empty Onboarding State */}
+      {/* Centered Clean Empty State (Zero Leaking Left Edge) */}
       {!loading && filteredItems.length === 0 ? (
-        <div className="absolute inset-x-4 bottom-24 lg:bottom-8 lg:left-1/2 lg:-translate-x-1/2 lg:w-[460px] z-30 glass-dark rounded-panel p-6 text-center space-y-3 border border-cyanEnergy/35">
+        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[360px] max-w-[90vw] z-30 glass-dark rounded-panel p-6 text-center space-y-3 border border-cyanEnergy/35">
           <h2 className="text-base font-semibold text-inkLight">
-            No water bodies ingested yet for this filter.
+            No water bodies for this filter
           </h2>
           <p className="text-xs text-inkMuted">
-            Terrain and satellite layers remain interactive. Launch a real Nominatim + Overpass
-            district scan or clear active filters.
+            Satellite and terrain basemaps remain interactive. Run a real district ingestion or
+            clear filters.
           </p>
           <div className="flex flex-wrap justify-center gap-2.5 pt-1">
             <Link
               href="/detection"
               className="min-h-[44px] inline-flex items-center gap-1.5 rounded-control bg-rechargeLime text-darkText font-semibold text-xs px-4"
             >
-              Run Real District Scan <ArrowUpRight className="w-4 h-4" />
+              Run District Ingestion <ArrowUpRight className="w-4 h-4" />
             </Link>
             <button
               type="button"
@@ -625,8 +686,28 @@ function MapCommandCenterInner() {
             </button>
           </div>
         </div>
+      ) : showKpiStrip ? (
+        <div className="hidden lg:grid grid-cols-6 gap-2.5 absolute bottom-5 left-1/2 -translate-x-1/2 w-[min(760px,calc(100vw-720px))] z-30 glass-dark rounded-panel p-3">
+          {[
+            { k: "Mapped", v: String(filteredItems.length), c: "text-inkLight" },
+            { k: "Recharge", v: `${formatNumber(cohortStats.totalRecharge)}`, c: "text-rechargeLime" },
+            {
+              k: "Avg ₹/m3",
+              v: cohortStats.avgCostPerM3 > 0 ? `₹${cohortStats.avgCostPerM3.toFixed(1)}` : "—",
+              c: "text-cyanEnergy",
+            },
+            { k: "Validated", v: String(cohortStats.validatedCount), c: "text-aqua" },
+            { k: "Monitoring", v: String(cohortStats.monitoringCount), c: "text-inkLight" },
+            { k: "Priority ≥70", v: String(cohortStats.highPriorityCount), c: "text-rechargeLime" },
+          ].map((tile) => (
+            <div key={tile.k} className="rounded-control bg-abyss/75 border border-white/10 p-2 font-mono">
+              <span className="text-[9px] uppercase text-inkMuted block">{tile.k}</span>
+              <span className={`text-sm font-semibold tabular-metrics ${tile.c}`}>{tile.v}</span>
+            </div>
+          ))}
+        </div>
       ) : selectedSite ? (
-        <div className="absolute inset-x-3 bottom-20 lg:bottom-6 lg:left-1/2 lg:-translate-x-1/2 lg:w-[min(640px,calc(100vw-680px))] z-30 glass-dark rounded-panel p-3.5 sm:p-4 border border-white/20 flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5">
+        <div className="absolute inset-x-3 bottom-20 lg:bottom-5 lg:left-1/2 lg:-translate-x-1/2 lg:w-[min(620px,calc(100vw-720px))] z-30 glass-dark rounded-panel p-3.5 sm:p-4 border border-white/20 flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5">
           <div className="relative w-full sm:w-28 h-24 rounded-control overflow-hidden shrink-0 border border-white/15">
             <img
               src={photoForType(selectedSite.type)}
@@ -704,24 +785,6 @@ function MapCommandCenterInner() {
               Pipeline
             </Link>
           </div>
-        </div>
-      ) : null}
-
-      {/* F. Optional Collapsible Spatial Insights Strip */}
-      {insightsOpen ? (
-        <div className="hidden lg:grid grid-cols-5 gap-3 absolute top-24 left-1/2 -translate-x-1/2 w-[min(680px,calc(100vw-700px))] z-20">
-          {[
-            { label: "Recharge", val: `${formatNumber(cohortStats.totalRecharge)} m3/yr`, tone: "text-rechargeLime" },
-            { label: "Avg Rain", val: cohortStats.avgRainfall ? `${cohortStats.avgRainfall.toFixed(0)} mm` : "—", tone: "text-cyanEnergy" },
-            { label: "Encroach", val: selectedSite?.encroachmentPct !== null && selectedSite?.encroachmentPct !== undefined ? `${selectedSite.encroachmentPct}%` : "—", tone: "text-amber" },
-            { label: "NDWI", val: selectedSite?.lastNdwi !== null && selectedSite?.lastNdwi !== undefined ? selectedSite.lastNdwi.toFixed(3) : "—", tone: "text-aqua" },
-            { label: "Live Feed", val: recentValidations[0]?.waterBodyName ?? "None yet", tone: "text-inkLight" },
-          ].map((c) => (
-            <div key={c.label} className="glass-dark rounded-control p-2.5 text-xs font-mono min-w-0">
-              <span className="text-[10px] text-inkMuted block uppercase">{c.label}</span>
-              <span className={`font-semibold truncate block ${c.tone}`}>{c.val}</span>
-            </div>
-          ))}
         </div>
       ) : null}
 

@@ -13,8 +13,10 @@ datasource db {
 enum UserRole {
   ADMIN
   GOVT_PLANNER
+  OFFICIAL
   CSR_FUNDER
   FIELD_VALIDATOR
+  CITIZEN
   VIEWER
 }
 
@@ -22,6 +24,7 @@ enum WaterBodySource {
   OSM
   GEOJSON_UPLOAD
   MANUAL_SURVEY
+  COMMUNITY_REPORT
 }
 
 enum WaterBodyType {
@@ -39,7 +42,10 @@ enum WaterBodyStatus {
   DETECTED
   ENRICHED
   VALIDATED
+  VERIFIED
+  LOST_CANDIDATE
   PLANNED
+  RESTORING
   RESTORED
   MONITORING
 }
@@ -68,12 +74,49 @@ enum ValidatorRole {
   CITIZEN
 }
 
+enum ComplaintCategory {
+  ENCROACHMENT
+  DUMPING
+  SILTATION
+  DRYING
+  STRUCTURE_DAMAGE
+  OTHER
+}
+
+enum ComplaintStatus {
+  SUBMITTED
+  VERIFIED
+  ASSIGNED
+  PROOF_UPLOADED
+  RESOLVED
+  REOPENED
+}
+
+enum CascadeLinkMethod {
+  DEM_DERIVED
+  CURATED
+  FIELD_VERIFIED
+}
+
+enum LifecycleStage {
+  IDENTIFIED
+  APPROVED
+  FUNDED
+  ASSIGNED_WORK
+  IN_PROGRESS
+  COMPLETED
+  MAINTENANCE
+}
+
 model User {
   id                     String                @id @default(cuid())
   email                  String                @unique
+  phone                  String?               @unique
   passwordHash           String
   name                   String
   role                   UserRole              @default(VIEWER)
+  isActive               Boolean               @default(true)
+  createdByAdminId       String?
   createdAt              DateTime              @default(now()) @db.Timestamptz(6)
   updatedAt              DateTime              @updatedAt @db.Timestamptz(6)
   detectionJobs          DetectionJob[]
@@ -83,75 +126,195 @@ model User {
   restorationPlans       RestorationPlan[]
   mrvCertificates        MrvCertificate[]
   auditLogs              AuditLog[]
+  citizenComplaints      Complaint[]           @relation("CitizenComplaints")
+  assignedComplaints     Complaint[]           @relation("AssignedValidatorComplaints")
+  complaintEvents        ComplaintEvent[]
+}
+
+model OtpCode {
+  id        String    @id @default(cuid())
+  phone     String
+  codeHash  String
+  expiresAt DateTime  @db.Timestamptz(6)
+  usedAt    DateTime? @db.Timestamptz(6)
+  attempts  Int       @default(0)
+  isDemo    Boolean   @default(true)
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([phone, createdAt(sort: Desc)])
 }
 
 model District {
-  id               String                                  @id @default(cuid())
+  id               String                                   @id @default(cuid())
   state            String
   name             String
-  slug             String                                  @unique
+  slug             String                                   @unique
   boundary         Unsupported("geometry(MultiPolygon,4326)")?
   centroidLat      Float
   centroidLng      Float
   osmRelationId    BigInt?
-  createdAt        DateTime                                @default(now()) @db.Timestamptz(6)
-  updatedAt        DateTime                                @updatedAt @db.Timestamptz(6)
+  createdAt        DateTime                                 @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime                                 @updatedAt @db.Timestamptz(6)
   waterBodies      WaterBody[]
   restorationPlans RestorationPlan[]
 }
 
 model WaterBody {
-  id                    String                            @id @default(cuid())
-  osmId                 String?                           @unique
-  source                WaterBodySource
-  sourceUrl             String
-  name                  String
-  localName             String?
-  type                  WaterBodyType
-  state                 String
-  districtId            String
-  district              District                          @relation(fields: [districtId], references: [id], onDelete: Restrict)
-  block                 String?
-  lat                   Float
-  lng                   Float
-  geometry              Unsupported("geometry(Geometry,4326)")?
-  areaM2                Float
-  catchmentAreaM2       Float?
-  elevationM            Float?
-  slopePct              Float?
-  soilSandPct           Float?
-  soilSiltPct           Float?
-  soilClayPct           Float?
-  soilHsg               String?
-  soilTextureClass      String?
-  rainfallMmYr          Float?
-  rainfallPeriodStart   DateTime?                         @db.Timestamptz(6)
-  rainfallPeriodEnd     DateTime?                         @db.Timestamptz(6)
-  groundwaterDepthPreM  Float?
-  encroachmentPct       Float?
-  siltationPct          Float?
-  structuralCondition   Int?
-  communityDependency   Int?
-  status                WaterBodyStatus                   @default(DETECTED)
-  lastSentinelSceneId   String?
-  lastSentinelDate      DateTime?                         @db.Timestamptz(6)
-  lastNdwi              Float?
-  lastNdvi              Float?
-  lastWaterSpreadM2     Float?
-  provenanceJson        Json
-  createdAt             DateTime                          @default(now()) @db.Timestamptz(6)
-  updatedAt             DateTime                          @updatedAt @db.Timestamptz(6)
-  measurements          SiteMeasurement[]
-  observations          WaterIndexObservation[]
-  scoreSnapshots        ScoreSnapshot[]
-  validations           CommunityValidation[]
-  planItems             PlanItem[]
-  monitoringRuns        MonitoringRun[]
-  mrvCertificates       MrvCertificate[]
+  id                         String                            @id @default(cuid())
+  osmId                      String?                           @unique
+  source                     WaterBodySource
+  sourceUrl                  String
+  name                       String
+  localName                  String?
+  type                       WaterBodyType
+  state                      String
+  districtId                 String
+  district                   District                          @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  block                      String?
+  wardVillage                String?
+  lat                        Float
+  lng                        Float
+  geometry                   Unsupported("geometry(Geometry,4326)")?
+  areaM2                     Float
+  catchmentAreaM2            Float?
+  elevationM                 Float?
+  slopePct                   Float?
+  soilSandPct                Float?
+  soilSiltPct                Float?
+  soilClayPct                Float?
+  soilHsg                    String?
+  soilTextureClass           String?
+  rainfallMmYr               Float?
+  rainfallPeriodStart        DateTime?                         @db.Timestamptz(6)
+  rainfallPeriodEnd          DateTime?                         @db.Timestamptz(6)
+  jrcHistoricalOccurrencePct Float?
+  jrcSeasonality             Float?
+  groundwaterDepthPreM       Float?
+  encroachmentPct            Float?
+  siltationPct               Float?
+  structuralCondition        Int?
+  communityDependency        Int?
+  status                     WaterBodyStatus                   @default(DETECTED)
+  lastSentinelSceneId        String?
+  lastSentinelDate           DateTime?                         @db.Timestamptz(6)
+  lastNdwi                   Float?
+  lastNdvi                   Float?
+  lastMndwi                  Float?
+  lastWaterSpreadM2          Float?
+  provenanceJson             Json
+  confidenceJson             Json?
+  createdAt                  DateTime                          @default(now()) @db.Timestamptz(6)
+  updatedAt                  DateTime                          @updatedAt @db.Timestamptz(6)
+  measurements               SiteMeasurement[]
+  observations               WaterIndexObservation[]
+  scoreSnapshots             ScoreSnapshot[]
+  validations                CommunityValidation[]
+  planItems                  PlanItem[]
+  monitoringRuns             MonitoringRun[]
+  mrvCertificates            MrvCertificate[]
+  complaints                 Complaint[]
+  upstreamLinks              CascadeLink[]                     @relation("UpstreamCascade")
+  downstreamLinks            CascadeLink[]                     @relation("DownstreamCascade")
+  lifecycle                  ProjectLifecycle?
+  groundwaterObservations    GroundwaterObservation[]
 
   @@index([districtId, status, type])
   @@index([status])
   @@index([type])
+}
+
+model Complaint {
+  id                  String            @id @default(cuid())
+  waterBodyId         String?
+  waterBody           WaterBody?        @relation(fields: [waterBodyId], references: [id], onDelete: SetNull)
+  citizenId           String
+  citizen             User              @relation("CitizenComplaints", fields: [citizenId], references: [id], onDelete: Restrict)
+  title               String
+  description         String
+  category            ComplaintCategory
+  photoPath           String
+  photoSha256         String
+  lat                 Float
+  lng                 Float
+  gpsAccuracyM        Float
+  status              ComplaintStatus   @default(SUBMITTED)
+  assignedValidatorId String?
+  assignedValidator   User?             @relation("AssignedValidatorComplaints", fields: [assignedValidatorId], references: [id], onDelete: SetNull)
+  officialNote        String?
+  resolutionNote      String?
+  reopenReason        String?
+  idempotencyKey      String            @unique
+  createdAt           DateTime          @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime          @updatedAt @db.Timestamptz(6)
+  events              ComplaintEvent[]
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([citizenId])
+  @@index([assignedValidatorId])
+}
+
+model ComplaintEvent {
+  id          String           @id @default(cuid())
+  complaintId String
+  complaint   Complaint        @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+  actorId     String
+  actor       User             @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  actorRole   UserRole
+  fromStatus  ComplaintStatus?
+  toStatus    ComplaintStatus
+  note        String
+  photoPath   String?
+  lat         Float?
+  lng         Float?
+  createdAt   DateTime         @default(now()) @db.Timestamptz(6)
+
+  @@index([complaintId, createdAt(sort: Asc)])
+}
+
+model CascadeLink {
+  id                    String            @id @default(cuid())
+  upstreamId            String
+  upstream              WaterBody         @relation("UpstreamCascade", fields: [upstreamId], references: [id], onDelete: Cascade)
+  downstreamId          String
+  downstream            WaterBody         @relation("DownstreamCascade", fields: [downstreamId], references: [id], onDelete: Cascade)
+  linkMethod            CascadeLinkMethod
+  confidence            Float
+  downstreamBenefitJson Json
+  createdAt             DateTime          @default(now()) @db.Timestamptz(6)
+
+  @@unique([upstreamId, downstreamId])
+  @@index([upstreamId])
+  @@index([downstreamId])
+}
+
+model ProjectLifecycle {
+  id                 String         @id @default(cuid())
+  waterBodyId        String         @unique
+  waterBody          WaterBody      @relation(fields: [waterBodyId], references: [id], onDelete: Cascade)
+  stage              LifecycleStage @default(IDENTIFIED)
+  contractorName     String?
+  allocatedBudgetInr Float          @default(0)
+  spentBudgetInr     Float          @default(0)
+  milestonesJson     Json
+  progressPct        Int            @default(0)
+  startedAt          DateTime?      @db.Timestamptz(6)
+  completedAt        DateTime?      @db.Timestamptz(6)
+  maintenanceDueAt   DateTime?      @db.Timestamptz(6)
+  updatedAt          DateTime       @updatedAt @db.Timestamptz(6)
+}
+
+model GroundwaterObservation {
+  id             String    @id @default(cuid())
+  waterBodyId    String
+  waterBody      WaterBody @relation(fields: [waterBodyId], references: [id], onDelete: Cascade)
+  wellId         String
+  observedAt     DateTime  @db.Timestamptz(6)
+  depthM         Float
+  source         String
+  provenanceJson Json
+  createdAt      DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([waterBodyId, observedAt(sort: Desc)])
 }
 
 model SiteMeasurement {
@@ -298,21 +461,21 @@ model CommunityValidation {
 }
 
 model RestorationPlan {
-  id                  String     @id @default(cuid())
-  name                String
-  districtId          String
-  district            District   @relation(fields: [districtId], references: [id], onDelete: Restrict)
-  budgetInr           Float
-  objective           String
-  selectedJson        Json
-  totalCostInr        Float
+  id                   String     @id @default(cuid())
+  name                 String
+  districtId           String
+  district             District   @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  budgetInr            Float
+  objective            String
+  selectedJson         Json
+  totalCostInr         Float
   expectedRechargeM3Yr Float
   weightedCostPerM3Inr Float
-  algorithmVersion    String
-  createdByUserId     String
-  createdByUser       User       @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
-  createdAt           DateTime   @default(now()) @db.Timestamptz(6)
-  items               PlanItem[]
+  algorithmVersion     String
+  createdByUserId      String
+  createdByUser        User       @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt            DateTime   @default(now()) @db.Timestamptz(6)
+  items                PlanItem[]
 
   @@index([districtId, createdAt(sort: Desc)])
 }

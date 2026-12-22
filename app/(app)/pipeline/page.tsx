@@ -60,6 +60,12 @@ function PipelinePageInner() {
   const [minComposite, setMinComposite] = useState(0);
   const [planName, setPlanName] = useState("");
 
+  // Live Assumption Sliders (Feature 5)
+  const [rainfallAnomalyPct, setRainfallAnomalyPct] = useState(0);
+  const [desiltRateInr, setDesiltRateInr] = useState(185);
+  const [rechargeCoeffMult, setRechargeCoeffMult] = useState(1.0);
+  const [sliderActive, setSliderActive] = useState(false);
+
   const [result, setResult] = useState<OptimizeResult | null>(null);
   const [savedPlans, setSavedPlans] = useState<SavedPlanSummary[]>([]);
   const [activeSavedPlanId, setActiveSavedPlanId] = useState<string | null>(null);
@@ -140,10 +146,58 @@ function PipelinePageInner() {
   useEffect(() => {
     if (!districtId) return;
     const t = setTimeout(() => {
-      void runOptimize(false);
+      if (sliderActive) {
+        void (async () => {
+          setRunning(true);
+          try {
+            const res = await fetch("/api/plans/simulate-scores", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                districtId,
+                rainfallMultiplierPct: rainfallAnomalyPct,
+                desiltCostPerM3: desiltRateInr,
+                rechargeCoeffMultiplier: rechargeCoeffMult,
+                budgetInr,
+              }),
+            });
+            if (res.ok) {
+              const sim = (await res.json()) as {
+                optimizer: OptimizeResult;
+                scored: unknown[];
+              };
+              setResult({
+                ...sim.optimizer,
+                district: districts.find((d) => d.id === districtId) ?? {
+                  id: districtId,
+                  name: "Selected District",
+                  state: "",
+                },
+                eligibleCount: sim.scored.length,
+                ineligibleCount: 0,
+                budgetInr,
+              });
+            }
+          } finally {
+            setRunning(false);
+          }
+        })();
+      } else {
+        void runOptimize(false);
+      }
     }, 350);
     return () => clearTimeout(t);
-  }, [districtId, budgetInr, minComposite, runOptimize]);
+  }, [
+    districtId,
+    budgetInr,
+    minComposite,
+    rainfallAnomalyPct,
+    desiltRateInr,
+    rechargeCoeffMult,
+    sliderActive,
+    districts,
+    runOptimize,
+  ]);
 
   return (
     <div className="space-y-8 min-w-0">
@@ -246,6 +300,84 @@ function PipelinePageInner() {
               onChange={(e) => setPlanName(e.target.value)}
               className="w-full min-h-[44px] rounded-control bg-abyss/80 border border-white/15 px-3 text-sm"
             />
+          </div>
+
+          <div className="pt-3 border-t border-white/10 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[10px] uppercase text-amber">
+                ASSUMPTION (SLIDER)
+              </span>
+              {sliderActive ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRainfallAnomalyPct(0);
+                    setDesiltRateInr(185);
+                    setRechargeCoeffMult(1.0);
+                    setSliderActive(false);
+                  }}
+                  className="font-mono text-[10px] text-cyanEnergy hover:underline"
+                >
+                  Reset to DB Baseline
+                </button>
+              ) : null}
+            </div>
+            <div>
+              <div className="flex justify-between font-mono text-[11px] text-inkMuted">
+                <span>Rainfall Anomaly</span>
+                <span className="text-cyanEnergy">
+                  {rainfallAnomalyPct >= 0 ? `+${rainfallAnomalyPct}%` : `${rainfallAnomalyPct}%`}
+                </span>
+              </div>
+              <input
+                type="range"
+                min={-40}
+                max={40}
+                step={5}
+                value={rainfallAnomalyPct}
+                onChange={(e) => {
+                  setSliderActive(true);
+                  setRainfallAnomalyPct(Number(e.target.value));
+                }}
+                className="w-full accent-cyanEnergy"
+              />
+            </div>
+            <div>
+              <div className="flex justify-between font-mono text-[11px] text-inkMuted">
+                <span>Desilt Cost / m3</span>
+                <span className="text-rechargeLime">₹{desiltRateInr}</span>
+              </div>
+              <input
+                type="range"
+                min={100}
+                max={400}
+                step={15}
+                value={desiltRateInr}
+                onChange={(e) => {
+                  setSliderActive(true);
+                  setDesiltRateInr(Number(e.target.value));
+                }}
+                className="w-full accent-rechargeLime"
+              />
+            </div>
+            <div>
+              <div className="flex justify-between font-mono text-[11px] text-inkMuted">
+                <span>Recharge Multiplier</span>
+                <span className="text-aqua">{rechargeCoeffMult.toFixed(2)}x</span>
+              </div>
+              <input
+                type="range"
+                min={0.5}
+                max={1.5}
+                step={0.05}
+                value={rechargeCoeffMult}
+                onChange={(e) => {
+                  setSliderActive(true);
+                  setRechargeCoeffMult(Number(e.target.value));
+                }}
+                className="w-full accent-aqua"
+              />
+            </div>
           </div>
 
           <div className="flex flex-col sm:flex-row gap-2.5">

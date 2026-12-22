@@ -19,6 +19,7 @@ import { IndexChart, type ObservationPoint } from "@/components/monitor/IndexCha
 import { StepwellBlueprintSVG } from "@/components/schematic/StepwellBlueprintSVG";
 import { ErrorState } from "@/components/states/ErrorState";
 import { Skeleton } from "@/components/states/Skeleton";
+import { generateRestorationRecommendations } from "@/lib/hydro/recommender";
 import { formatCompactInr, formatInr, formatNumber } from "@/lib/utils";
 
 interface WaterBodyDetailResponse {
@@ -235,6 +236,17 @@ export default function WaterBodyDetailPage({ params }: { params: { id: string }
   const w = data.waterBody;
   const score = w.latestScore;
   const provErrors = (w.provenanceJson.enrichmentErrors as Array<{ provider: string; message: string }> | undefined) ?? [];
+  const recommender = generateRestorationRecommendations({
+    type: w.type,
+    areaM2: w.areaM2,
+    slopePct: w.slopePct,
+    siltationPct: w.siltationPct,
+    encroachmentPct: w.encroachmentPct,
+    structuralCondition: w.structuralCondition,
+    communityDependency: w.communityDependency,
+    soilHsg: w.soilHsg,
+    rainfallMmYr: w.rainfallMmYr,
+  });
 
   return (
     <div className="space-y-8">
@@ -613,6 +625,32 @@ export default function WaterBodyDetailPage({ params }: { params: { id: string }
           </div>
         </GlassCard>
       ) : null}
+
+      {/* Explainable AI Restoration Recommendations */}
+      <GlassCard variant="dark" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xl font-semibold">Explainable Restoration Recommendations</h2>
+          <span className="rounded-full bg-amber/15 border border-amber/35 px-3 py-0.5 font-mono text-[10px] text-amber">
+            {recommender.modeledEstimateLabel}
+          </span>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {recommender.interventions.map((rec) => (
+            <div key={rec.code} className="rounded-control bg-abyss/60 border border-white/10 p-4 space-y-1.5">
+              <div className="flex items-center justify-between font-mono text-[11px]">
+                <span className="text-aqua">{rec.code}</span>
+                <span className={rec.priority === "HIGH" ? "text-rechargeLime font-bold" : "text-inkMuted"}>
+                  {rec.priority} PRIORITY
+                </span>
+              </div>
+              <h3 className="text-sm font-semibold text-inkLight">{rec.title}</h3>
+              <p className="text-xs text-inkMuted">{rec.reasoning}</p>
+              <p className="font-mono text-[11px] text-cyanEnergy">{rec.estimatedImpactNote}</p>
+              <p className="font-mono text-[10px] text-inkMuted">Schedule: {rec.maintenanceCadence}</p>
+            </div>
+          ))}
+        </div>
+      </GlassCard>
 
       {/* Monitoring Chart + Validations */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

@@ -1,7 +1,8 @@
 "use client";
 
 import "maplibre-gl/dist/maplibre-gl.css";
-import { Compass, Layers, Minus, Plus } from "lucide-react";
+import * as turf from "@turf/turf";
+import { Compass, Hexagon, Layers, Minus, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 export type BasemapMode = "STANDARD" | "TERRAIN" | "SATELLITE";
@@ -81,11 +82,47 @@ function buildBasemapStyle(mode: BasemapMode): import("maplibre-gl").StyleSpecif
                 }
               : {
                   "raster-brightness-max": 0.84,
-                  "raster-contrast": 0.1,
+                  "raster-contrast": 0.12,
                 },
       },
     ],
   };
+}
+
+function buildHexGridGeoJson(items: MapWaterBodyItem[]) {
+  if (items.length === 0) {
+    return { type: "FeatureCollection" as const, features: [] };
+  }
+  const pts = turf.featureCollection(
+    items.map((i) =>
+      turf.point([i.lng, i.lat], {
+        score: i.latestScore?.compositeScore ?? 30,
+      })
+    )
+  );
+  const [minX, minY, maxX, maxY] = turf.bbox(pts);
+  const grid = turf.hexGrid(
+    [minX - 0.04, minY - 0.04, maxX + 0.04, maxY + 0.04],
+    2.5,
+    { units: "kilometers" }
+  );
+  const populated: GeoJSON.Feature<GeoJSON.Polygon>[] = [];
+  for (const cell of grid.features) {
+    const inside = turf.pointsWithinPolygon(pts, cell);
+    if (inside.features.length > 0) {
+      const avgScore =
+        inside.features.reduce((acc, f) => acc + Number(f.properties?.score ?? 30), 0) /
+        inside.features.length;
+      populated.push({
+        ...cell,
+        properties: {
+          count: inside.features.length,
+          avgScore,
+        },
+      });
+    }
+  }
+  return { type: "FeatureCollection" as const, features: populated };
 }
 
 export function MapExplorer({
@@ -109,7 +146,9 @@ export function MapExplorer({
   const [webglError, setWebglError] = useState<string | null>(null);
   const [pitch3d, setPitch3d] = useState(false);
   const [showClusters, setShowClusters] = useState(true);
+  const [hexGridEnabled, setHexGridEnabled] = useState(true);
   const [layersMenuOpen, setLayersMenuOpen] = useState(false);
+  const [legendOpen, setLegendOpen] = useState(true);
   const [zoomLevel, setZoomLevel] = useState(10);
 
   useEffect(() => {
@@ -146,6 +185,37 @@ export function MapExplorer({
 
         map.on("load", () => {
           if (cancelled) return;
+
+          if (hexGridEnabled && items.length > 0) {
+            const hexGeo = buildHexGridGeoJson(items);
+            map.addSource("hex-bins", { type: "geojson", data: hexGeo });
+            map.addLayer({
+              id: "hex-fill",
+              type: "fill",
+              source: "hex-bins",
+              paint: {
+                "fill-color": [
+                  "case",
+                  [">=", ["get", "avgScore"], 70],
+                  "#A3E635",
+                  [">=", ["get", "avgScore"], 40],
+                  "#38BDF8",
+                  "#F59E0B",
+                ],
+                "fill-opacity": 0.24,
+              },
+            });
+            map.addLayer({
+              id: "hex-outline",
+              type: "line",
+              source: "hex-bins",
+              paint: {
+                "line-color": "rgba(248, 250, 252, 0.35)",
+                "line-width": 1,
+              },
+            });
+          }
+
           const features = items.map((item) => ({
             type: "Feature" as const,
             geometry: {
@@ -203,8 +273,8 @@ export function MapExplorer({
             filter: ["all", ["!", ["has", "point_count"]], ["==", ["get", "selected"], 1]],
             paint: {
               "circle-color": "#A3E635",
-              "circle-radius": 17,
-              "circle-opacity": 0.3,
+              "circle-radius": 18,
+              "circle-opacity": 0.32,
             },
           });
 
@@ -258,7 +328,7 @@ export function MapExplorer({
       mapRef.current?.remove();
       mapRef.current = null;
     };
-  }, [items, basemap, showClusters, pitch3d, selectedId]);
+  }, [items, basemap, showClusters, hexGridEnabled, pitch3d, selectedId]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -276,11 +346,9 @@ export function MapExplorer({
           <img
             src="/media/satellite-terrain.jpg"
             alt="Watershed satellite terrain"
-            className="w-full h-full object-cover opacity-50"
+            className="w-full h-full object-cover opacity-55"
           />
-          <div className="absolute inset-0 bg-abyss/60 flex items-center justify-center p-6 text-center">
-            <p className="font-mono text-xs text-amber max-w-md">{webglError}</p>
-          </div>
+          <div className="absolute inset-0 bg-abyss/55" />
         </div>
       ) : (
         <div
@@ -290,16 +358,47 @@ export function MapExplorer({
         />
       )}
 
-      {/* Bottom-Right TERRA EXPLORER Control Stack */}
-      <div className="absolute right-4 bottom-24 lg:bottom-6 z-30 flex flex-col items-end gap-2">
+      {/* Bottom-Right Controls + PlainGIS Score Legend */}
+      <div className="absolute right-4 bottom-24 lg:bottom-5 z-30 flex flex-col items-end gap-2">
+        {legendOpen ? (
+          <div className="hidden sm:flex items-center gap-3 glass-dark rounded-full px-3.5 py-1.5 text-[10px] font-mono">
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-rechargeLime" /> ≥70 High
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-cyanEnergy" /> 40–69
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-amber" /> &lt;40 / Survey
+            </span>
+            <button
+              type="button"
+              aria-label="Dismiss legend"
+              onClick={() => setLegendOpen(false)}
+              className="text-inkMuted hover:text-inkLight"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        ) : null}
+
         {layersMenuOpen ? (
           <div className="glass-dark rounded-card p-3 w-48 space-y-2 text-xs font-mono">
             <label className="flex items-center justify-between cursor-pointer">
-              <span>Cluster Markers</span>
+              <span>Cluster Rings</span>
               <input
                 type="checkbox"
                 checked={showClusters}
                 onChange={(e) => setShowClusters(e.target.checked)}
+                className="accent-rechargeLime"
+              />
+            </label>
+            <label className="flex items-center justify-between cursor-pointer">
+              <span>Hex Grid Overlay</span>
+              <input
+                type="checkbox"
+                checked={hexGridEnabled}
+                onChange={(e) => setHexGridEnabled(e.target.checked)}
                 className="accent-rechargeLime"
               />
             </label>
@@ -309,12 +408,12 @@ export function MapExplorer({
           </div>
         ) : null}
 
-        <div className="glass-dark rounded-card p-1.5 flex flex-col gap-1">
+        <div className="glass-dark rounded-full px-2 py-1 flex flex-row items-center gap-1">
           <button
             type="button"
             aria-label="Zoom in"
             onClick={() => mapRef.current?.zoomIn()}
-            className="w-10 h-10 rounded-control flex items-center justify-center hover:bg-white/10"
+            className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10"
           >
             <Plus className="w-4 h-4" />
           </button>
@@ -322,7 +421,7 @@ export function MapExplorer({
             type="button"
             aria-label="Zoom out"
             onClick={() => mapRef.current?.zoomOut()}
-            className="w-10 h-10 rounded-control flex items-center justify-center hover:bg-white/10"
+            className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10"
           >
             <Minus className="w-4 h-4" />
           </button>
@@ -330,7 +429,7 @@ export function MapExplorer({
             type="button"
             aria-label="Reset north"
             onClick={() => mapRef.current?.resetNorthPitch()}
-            className="w-10 h-10 rounded-control flex items-center justify-center hover:bg-white/10"
+            className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10"
           >
             <Compass className="w-4 h-4" />
           </button>
@@ -338,7 +437,7 @@ export function MapExplorer({
             type="button"
             aria-label="Toggle 3D pitch"
             onClick={() => setPitch3d((v) => !v)}
-            className={`w-10 h-10 rounded-control font-mono text-[11px] font-bold flex items-center justify-center ${
+            className={`w-8 h-8 rounded-full font-mono text-[10px] font-bold flex items-center justify-center ${
               pitch3d ? "bg-rechargeLime text-darkText" : "hover:bg-white/10"
             }`}
           >
@@ -346,9 +445,19 @@ export function MapExplorer({
           </button>
           <button
             type="button"
+            aria-label="Toggle Hex Grid"
+            onClick={() => setHexGridEnabled((v) => !v)}
+            className={`w-8 h-8 rounded-full flex items-center justify-center ${
+              hexGridEnabled ? "bg-cyanEnergy text-darkText" : "hover:bg-white/10"
+            }`}
+          >
+            <Hexagon className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
             aria-label="Layer visibility"
             onClick={() => setLayersMenuOpen((v) => !v)}
-            className="w-10 h-10 rounded-control flex items-center justify-center hover:bg-white/10"
+            className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/10"
           >
             <Layers className="w-4 h-4" />
           </button>

@@ -111,19 +111,13 @@ interface WaterBodyDetailResponse {
   };
 }
 
-function getLocalMediaForType(type: string): string {
-  if (type === "BAOLI" || type === "KUND") return "/media/stepwell-baoli.jpg";
-  if (type === "TANK" || type === "RESERVOIR" || type === "ERI" || type === "AHAR") {
-    return "/media/restored-tank.jpg";
-  }
-  return "/media/split-waterline.jpg";
-}
-
 export default function WaterBodyDetailPage({ params }: { params: { id: string } }) {
   const [data, setData] = useState<WaterBodyDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [enriching, setEnriching] = useState(false);
+  const [thumbFailed, setThumbFailed] = useState(false);
 
   // Field survey entry form for real missing parameters
   const [siltationPct, setSiltationPct] = useState("30");
@@ -174,13 +168,21 @@ export default function WaterBodyDetailPage({ params }: { params: { id: string }
   async function handleReEnrich() {
     setEnriching(true);
     setErrorMsg(null);
+    setStatusMsg(null);
     try {
-      const res = await fetch(`/api/waterbodies/${params.id}/enrich`, { method: "POST" });
+      const res = await fetch(`/api/waterbodies/${params.id}/enrich`, {
+        method: "POST",
+        credentials: "include",
+      });
       if (!res.ok) {
-        const j = (await res.json()) as { error?: { message?: string } };
-        setErrorMsg(j.error?.message ?? "Enrichment failed.");
+        const j = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+        setErrorMsg(j.error?.message ?? `Enrichment failed (HTTP ${res.status}).`);
+        return;
       }
       await loadDetail();
+      setStatusMsg("Refreshed external climate, soil, D8 catchment, and Sentinel-2 layers.");
+    } catch {
+      setErrorMsg("Network error refreshing external hydrology & satellite layers.");
     } finally {
       setEnriching(false);
     }
@@ -190,6 +192,7 @@ export default function WaterBodyDetailPage({ params }: { params: { id: string }
     e.preventDefault();
     setSavingSurvey(true);
     setErrorMsg(null);
+    setStatusMsg(null);
     try {
       const body = {
         siltationPct: Number(siltationPct),
@@ -203,15 +206,19 @@ export default function WaterBodyDetailPage({ params }: { params: { id: string }
       };
       const res = await fetch(`/api/waterbodies/${params.id}`, {
         method: "PATCH",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
       if (!res.ok) {
-        const j = (await res.json()) as { error?: { message?: string } };
-        setErrorMsg(j.error?.message ?? "Failed to record survey measurements.");
+        const j = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+        setErrorMsg(j.error?.message ?? `Failed to record survey measurements (HTTP ${res.status}).`);
         return;
       }
       await loadDetail();
+      setStatusMsg("Field survey measurements saved and hydrological score recomputed.");
+    } catch {
+      setErrorMsg("Network error saving survey measurements.");
     } finally {
       setSavingSurvey(false);
     }
@@ -248,19 +255,43 @@ export default function WaterBodyDetailPage({ params }: { params: { id: string }
     rainfallMmYr: w.rainfallMmYr,
   });
 
+  const verifiedPhoto = w.validations[0]?.photoPath ?? null;
+  const hasRealThumb = Boolean(verifiedPhoto) || Boolean(w.lastSentinelSceneId) || w.areaM2 > 0 || w.catchmentAreaM2 !== null;
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 min-w-0">
       {errorMsg ? <ErrorState message={errorMsg} onRetry={() => void loadDetail()} /> : null}
+      {statusMsg ? (
+        <div
+          role="status"
+          className="glass-dark rounded-card p-4 border border-[#398B78]/45 text-xs font-mono text-[#276B5B] flex items-center gap-2"
+        >
+          <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>{statusMsg}</span>
+        </div>
+      ) : null}
 
       {/* Header Banner */}
       <div className="glass-dark rounded-panel overflow-hidden grid grid-cols-1 lg:grid-cols-12">
-        <div className="lg:col-span-4 relative min-h-[220px]">
-          <img
-            src={getLocalMediaForType(w.type)}
-            alt={w.name}
-            className="w-full h-full object-cover"
-          />
-          <span className="absolute top-4 left-4 rounded-full bg-abyss/85 border border-white/20 px-3 py-1 font-mono text-xs text-rechargeLime">
+        <div className="lg:col-span-4 relative aspect-[16/10] lg:aspect-auto min-h-[220px] bg-[#1E2F2A]">
+          {hasRealThumb && !thumbFailed ? (
+            <img
+              src={verifiedPhoto ?? `/api/waterbodies/${w.id}/thumbnail`}
+              alt={`${w.name} ${verifiedPhoto ? "field validation photograph" : "coordinate satellite imagery"}`}
+              onError={() => setThumbFailed(true)}
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center text-[#DCEBDD] gap-2">
+              <span className="font-mono text-[11px] uppercase tracking-wider text-[#E9B94D]">
+                PENDING / NO SATELLITE IMAGERY
+              </span>
+              <span className="text-xs text-[#B9D9CC]">
+                Re-enrich or upload a field validation photograph to populate coordinate imagery.
+              </span>
+            </div>
+          )}
+          <span className="absolute top-4 left-4 rounded-full bg-[#1E2F2A]/90 border border-[#B9D9CC]/40 px-3 py-1 font-mono text-xs text-[#E9B94D]">
             {w.type} • {w.status}
           </span>
         </div>

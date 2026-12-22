@@ -92,10 +92,13 @@ export default function LostFinderPage() {
           </span>
         </div>
         <BeforeAfterSlider
-          beforeLabel="Historical JRC Occurrence / Monsoon Tank"
-          afterLabel="Recent Dried / Silted Basin"
-          beforeSrc="/media/restored-tank.jpg"
-          afterSrc="/media/drought-earth.jpg"
+          beforeLabel="Dry Cracked Basin Reference"
+          afterLabel="Flooded Storage Tank Reference"
+          beforeSrc="/media/drought-earth.jpg"
+          afterSrc="/media/restored-tank.jpg"
+          beforeAlt="Cracked dried mudflat reservoir bed under drought stress"
+          afterAlt="Full surface water impoundment at Man Sagar Lake, Jaipur"
+          caption="ILLUSTRATIVE REFERENCE COMPARISON: Independent field photographs contrast a drought-desiccated basin with an impounded heritage reservoir. Individual site loss is quantified mathematically via JRC GSW occurrence minus Sentinel-2 NDWI in the table below."
         />
       </GlassCard>
 

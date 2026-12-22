@@ -65,26 +65,26 @@ export function CohortRadar({
           outerRadius="52%"
           margin={{ top: 10, right: 36, bottom: 10, left: 36 }}
         >
-          <PolarGrid stroke="rgba(255,255,255,0.14)" />
+          <PolarGrid stroke="rgba(30,47,42,0.16)" />
           <PolarAngleAxis
             dataKey="axis"
-            tick={{ fill: "#CBD5E1", fontSize: 10, fontFamily: "monospace" }}
+            tick={{ fill: "#294C40", fontSize: 10, fontFamily: "monospace" }}
           />
           <PolarRadiusAxis domain={[0, 100]} tick={false} axisLine={false} />
           <Radar
             name="Cohort Avg"
             dataKey="cohort"
-            stroke="#38BDF8"
-            fill="#38BDF8"
-            fillOpacity={0.22}
+            stroke="#276B5B"
+            fill="#5B9E9E"
+            fillOpacity={0.28}
           />
           {showSite && selectedScores ? (
             <Radar
               name={selectedName ?? "Selected Site"}
               dataKey="site"
-              stroke="#A3E635"
-              fill="#A3E635"
-              fillOpacity={0.34}
+              stroke="#294C40"
+              fill="#8C5A08"
+              fillOpacity={0.3}
             />
           ) : null}
           <Tooltip

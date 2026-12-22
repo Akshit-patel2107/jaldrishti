@@ -105,63 +105,78 @@ export default function SettingsPage() {
   async function handleSaveRate(rate: UnitRateRow) {
     setErrorMsg(null);
     setNoticeMsg(null);
-    const res = await fetch("/api/settings/rates", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(rate),
-    });
-    if (!res.ok) {
-      const j = (await res.json()) as { error?: { message?: string } };
-      setErrorMsg(j.error?.message ?? "Failed to update rate (ADMIN role required).");
-      return;
+    try {
+      const res = await fetch("/api/settings/rates", {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(rate),
+      });
+      if (!res.ok) {
+        const j = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+        setErrorMsg(j.error?.message ?? "Failed to update rate (ADMIN role required).");
+        return;
+      }
+      setNoticeMsg(`Updated unit rate ${rate.code}.`);
+      await loadAll(false);
+    } catch {
+      setErrorMsg("Network error updating unit rate.");
     }
-    setNoticeMsg(`Updated unit rate ${rate.code}.`);
-    await loadAll(false);
   }
 
   async function handleSaveAssumption(item: AssumptionRow) {
     setErrorMsg(null);
     setNoticeMsg(null);
-    const res = await fetch("/api/settings/assumptions", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(item),
-    });
-    if (!res.ok) {
-      const j = (await res.json()) as { error?: { message?: string } };
-      setErrorMsg(j.error?.message ?? "Failed to update assumption (ADMIN role required).");
-      return;
+    try {
+      const res = await fetch("/api/settings/assumptions", {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(item),
+      });
+      if (!res.ok) {
+        const j = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+        setErrorMsg(j.error?.message ?? "Failed to update assumption (ADMIN role required).");
+        return;
+      }
+      setNoticeMsg(`Updated planning assumption ${item.key}.`);
+      await loadAll(false);
+    } catch {
+      setErrorMsg("Network error updating planning assumption.");
     }
-    setNoticeMsg(`Updated planning assumption ${item.key}.`);
-    await loadAll(false);
   }
 
   async function handleCreateUser(e: FormEvent) {
     e.preventDefault();
     setUserNotice(null);
     setErrorMsg(null);
-    const res = await fetch("/api/settings/users", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        email: newEmail,
-        name: newName,
-        password: newPassword,
-        role: newRole,
-      }),
-    });
-    const j = (await res.json()) as {
-      error?: { message?: string };
-      user?: { email: string; role: string };
-    };
-    if (!res.ok) {
-      setErrorMsg(j.error?.message ?? "Failed to create user.");
-      return;
+    try {
+      const res = await fetch("/api/settings/users", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: newEmail,
+          name: newName,
+          password: newPassword,
+          role: newRole,
+        }),
+      });
+      const j = (await res.json().catch(() => ({}))) as {
+        error?: { message?: string };
+        user?: { email: string; role: string };
+      };
+      if (!res.ok) {
+        setErrorMsg(j.error?.message ?? "Failed to create user.");
+        return;
+      }
+      setUserNotice(`Created ${j.user?.email} (${j.user?.role})`);
+      setNewEmail("");
+      setNewName("");
+      setNewPassword("");
+    } catch {
+      setErrorMsg("Network error creating operator account.");
     }
-    setUserNotice(`Created ${j.user?.email} (${j.user?.role})`);
-    setNewEmail("");
-    setNewName("");
-    setNewPassword("");
   }
 
   return (
@@ -226,10 +241,11 @@ export default function SettingsPage() {
                 <p className="text-[11px] text-inkMuted mt-0.5 break-words">{r.sourceCitation}</p>
               </div>
               <div className="lg:col-span-3 min-w-0">
-                <label className="block font-mono text-[10px] text-inkMuted mb-1">
+                <label htmlFor={`rate-${r.id}`} className="block font-mono text-[10px] text-inkMuted mb-1">
                   Rate ({r.unit})
                 </label>
                 <input
+                  id={`rate-${r.id}`}
                   type="number"
                   disabled={!isAdmin}
                   value={r.rateInr}
@@ -274,10 +290,11 @@ export default function SettingsPage() {
                 <p className="text-xs text-inkMuted mt-0.5 break-words">{a.sourceNote}</p>
               </div>
               <div className="lg:col-span-3 min-w-0">
-                <label className="block font-mono text-[10px] text-inkMuted mb-1">
+                <label htmlFor={`assump-${a.id}`} className="block font-mono text-[10px] text-inkMuted mb-1">
                   Value ({a.unit})
                 </label>
                 <input
+                  id={`assump-${a.id}`}
                   type="number"
                   step="any"
                   disabled={!isAdmin}

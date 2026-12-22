@@ -45,7 +45,7 @@ async function compressImageToJpeg(file: File): Promise<Blob> {
 
 function ValidatePageInner() {
   const searchParams = useSearchParams();
-  const initialId = searchParams.get("waterBodyId") ?? "";
+  const initialId = searchParams.get("waterBodyId") ?? searchParams.get("site") ?? "";
 
   const [sites, setSites] = useState<QueueSite[]>([]);
   const [selectedSiteId, setSelectedSiteId] = useState(initialId);
@@ -360,7 +360,7 @@ function ValidatePageInner() {
                 Capture Live GPS
               </button>
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <input
                 aria-label="Latitude"
                 placeholder="Lat"

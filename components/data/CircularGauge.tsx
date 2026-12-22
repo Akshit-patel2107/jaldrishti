@@ -83,9 +83,9 @@ export function CircularGauge({
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="overflow-visible">
         <defs>
           <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#38BDF8" />
-            <stop offset="55%" stopColor="#5EEAD4" />
-            <stop offset="100%" stopColor="#A3E635" />
+            <stop offset="0%" stopColor="#5B9E9E" />
+            <stop offset="55%" stopColor="#276B5B" />
+            <stop offset="100%" stopColor="#294C40" />
           </linearGradient>
         </defs>
 
@@ -96,7 +96,7 @@ export function CircularGauge({
             y1={t.y1}
             x2={t.x2}
             y2={t.y2}
-            stroke={t.major ? "rgba(248,250,252,0.45)" : "rgba(203,213,225,0.2)"}
+            stroke={t.major ? "rgba(30,47,42,0.38)" : "rgba(30,47,42,0.16)"}
             strokeWidth={t.major ? 1.5 : 1}
           />
         ))}
@@ -106,7 +106,7 @@ export function CircularGauge({
           cy={cy}
           r={radius}
           fill="none"
-          stroke="rgba(255,255,255,0.1)"
+          stroke="rgba(30,47,42,0.12)"
           strokeWidth={strokeWidth}
           strokeDasharray={`${arcSpan} ${circumference}`}
           strokeLinecap="round"

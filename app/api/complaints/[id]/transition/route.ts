@@ -77,7 +77,7 @@ export async function POST(
   if (!verifyCsrfOrigin(req)) {
     return apiError(403, "CSRF_REJECTED", "Cross-origin mutation rejected");
   }
-  const user = await getCurrentUser();
+  const user = await getCurrentUser(req);
   if (!user) return apiError(401, "UNAUTHORIZED", "Authentication required");
 
   const complaint = await prisma.complaint.findUnique({ where: { id: context.params.id } });
@@ -115,8 +115,13 @@ export async function POST(
       uploadedPhotoPath = `/uploads/${fname}`;
     }
   } else {
-    const body: unknown = await req.json();
-    const b = body as Record<string, unknown>;
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return apiError(400, "INVALID_JSON", "Request body must be valid JSON");
+    }
+    const b = (body ?? {}) as Record<string, unknown>;
     toStatus = String(b.toStatus ?? "");
     note = String(b.note ?? "");
     assignedValidatorId = b.assignedValidatorId ? String(b.assignedValidatorId) : undefined;

@@ -324,12 +324,13 @@ function PipelinePageInner() {
             </div>
             <div>
               <div className="flex justify-between font-mono text-[11px] text-inkMuted">
-                <span>Rainfall Anomaly</span>
+                <label htmlFor="p-rain-slider">Rainfall Anomaly</label>
                 <span className="text-cyanEnergy">
                   {rainfallAnomalyPct >= 0 ? `+${rainfallAnomalyPct}%` : `${rainfallAnomalyPct}%`}
                 </span>
               </div>
               <input
+                id="p-rain-slider"
                 type="range"
                 min={-40}
                 max={40}
@@ -344,10 +345,11 @@ function PipelinePageInner() {
             </div>
             <div>
               <div className="flex justify-between font-mono text-[11px] text-inkMuted">
-                <span>Desilt Cost / m3</span>
+                <label htmlFor="p-desilt-slider">Desilt Cost / m3</label>
                 <span className="text-rechargeLime">₹{desiltRateInr}</span>
               </div>
               <input
+                id="p-desilt-slider"
                 type="range"
                 min={100}
                 max={400}
@@ -362,10 +364,11 @@ function PipelinePageInner() {
             </div>
             <div>
               <div className="flex justify-between font-mono text-[11px] text-inkMuted">
-                <span>Recharge Multiplier</span>
+                <label htmlFor="p-coeff-slider">Recharge Multiplier</label>
                 <span className="text-aqua">{rechargeCoeffMult.toFixed(2)}x</span>
               </div>
               <input
+                id="p-coeff-slider"
                 type="range"
                 min={0.5}
                 max={1.5}

@@ -984,6 +984,8 @@ function MapCommandCenterInner() {
                   minScore: "",
                   maxCost: "",
                   enrichmentComplete: "",
+                  riskLevel: "",
+                  confidence: "",
                 });
               }}
               className="min-h-[44px] rounded-control border border-white/20 px-4 text-xs font-mono text-inkLight"
@@ -1013,7 +1015,7 @@ function MapCommandCenterInner() {
           ))}
         </div>
       ) : selectedSite ? (
-        <div className="absolute inset-x-3 bottom-20 lg:bottom-8 lg:left-1/2 lg:-translate-x-1/2 lg:w-[min(640px,calc(100vw-650px))] z-30 glass-dark rounded-panel p-3.5 sm:p-4 border border-[#B9D9CC] flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 shadow-xl">
+        <div className="absolute inset-x-3 bottom-20 lg:bottom-8 lg:left-[348px] lg:right-4 xl:left-1/2 xl:right-auto xl:-translate-x-1/2 xl:w-[min(620px,calc(100vw-680px))] z-30 glass-dark rounded-panel p-3.5 sm:p-4 border border-[#B9D9CC] flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 shadow-xl">
           <WaterBodyThumbnail site={selectedSite} size="md" />
 
           <div className="min-w-0 flex-1 space-y-1">
@@ -1023,7 +1025,7 @@ function MapCommandCenterInner() {
                 type="button"
                 aria-label="Dismiss preview"
                 onClick={() => setSelectedId(null)}
-                className="p-1 text-inkMuted hover:text-inkLight sm:hidden"
+                className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-full text-inkMuted hover:text-inkLight hover:bg-[#DCEBDD]/60"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1089,20 +1091,20 @@ function MapCommandCenterInner() {
             <button
               type="button"
               onClick={() => setHistoricalOpen(true)}
-              className="min-h-[34px] flex-1 inline-flex items-center justify-center rounded-control border border-rechargeLime/50 bg-panel/80 text-rechargeLime font-mono text-[10px] px-2.5 uppercase hover:bg-panel"
+              className="min-h-[40px] flex-1 inline-flex items-center justify-center rounded-control border border-[#2E7363]/45 bg-panel/80 text-rechargeLime font-mono text-[10px] px-3 uppercase hover:bg-panel"
             >
               Historical GEE/S2
             </button>
             <Link
               href={`/waterbody/${selectedSite.id}`}
               prefetch={false}
-              className="min-h-[34px] flex-1 inline-flex items-center justify-center rounded-control bg-rechargeLime text-darkText font-semibold text-[11px] px-3 uppercase"
+              className="min-h-[40px] flex-1 inline-flex items-center justify-center rounded-control bg-rechargeLime text-darkText font-semibold text-[11px] px-3 uppercase"
             >
               Inspect
             </Link>
             <Link
               href={`/validate?waterBodyId=${selectedSite.id}`}
-              className="min-h-[34px] flex-1 inline-flex items-center justify-center rounded-control border border-white/20 text-inkLight font-mono text-[11px] px-3 uppercase hover:border-cyanEnergy"
+              className="min-h-[40px] flex-1 inline-flex items-center justify-center rounded-control border border-[#B9D9CC] text-inkLight font-mono text-[11px] px-3 uppercase hover:border-cyanEnergy"
             >
               Validate
             </Link>
@@ -1167,6 +1169,8 @@ function MapCommandCenterInner() {
             minScore: "",
             maxCost: "",
             enrichmentComplete: "",
+            riskLevel: "",
+            confidence: "",
           })
         }
         onClose={() => setFiltersOpen(false)}

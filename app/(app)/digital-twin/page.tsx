@@ -25,11 +25,15 @@ export default function DigitalTwinPage() {
     };
   } | null>(null);
 
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
   useEffect(() => {
     const t = setTimeout(async () => {
       try {
+        setErrorMsg(null);
         const res = await fetch("/api/plans/simulate-scores", {
           method: "POST",
+          credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             rainfallMultiplierPct: rainfallPct,
@@ -40,9 +44,11 @@ export default function DigitalTwinPage() {
         });
         if (res.ok) {
           setSim((await res.json()) as typeof sim);
+        } else {
+          setErrorMsg(`Simulation endpoint returned HTTP ${res.status}.`);
         }
       } catch {
-        // non-fatal
+        setErrorMsg("Unable to reach climate simulation endpoint.");
       }
     }, 250);
     return () => clearTimeout(t);
@@ -72,6 +78,12 @@ export default function DigitalTwinPage() {
         </span>
       </div>
 
+      {errorMsg ? (
+        <div role="alert" className="glass-dark rounded-card p-4 border border-critical/50 font-mono text-xs text-critical">
+          {errorMsg}
+        </div>
+      ) : null}
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <GlassCard variant="dark" className="lg:col-span-5 space-y-5">
           <h2 className="text-lg font-semibold flex items-center gap-2">
@@ -80,10 +92,11 @@ export default function DigitalTwinPage() {
 
           <div>
             <div className="flex justify-between font-mono text-xs mb-1">
-              <span>Rainfall Anomaly</span>
+              <label htmlFor="dt-rain">Rainfall Anomaly</label>
               <span className="text-cyanEnergy">{rainfallPct >= 0 ? `+${rainfallPct}%` : `${rainfallPct}%`}</span>
             </div>
             <input
+              id="dt-rain"
               type="range"
               min={-50}
               max={50}
@@ -96,10 +109,11 @@ export default function DigitalTwinPage() {
 
           <div>
             <div className="flex justify-between font-mono text-xs mb-1">
-              <span>Recharge / Infiltration Multiplier</span>
+              <label htmlFor="dt-coeff">Recharge / Infiltration Multiplier</label>
               <span className="text-rechargeLime">{rechargeCoeff.toFixed(2)}x</span>
             </div>
             <input
+              id="dt-coeff"
               type="range"
               min={0.5}
               max={1.5}
@@ -112,10 +126,11 @@ export default function DigitalTwinPage() {
 
           <div>
             <div className="flex justify-between font-mono text-xs mb-1">
-              <span>Desiltation Rate (INR/m3)</span>
+              <label htmlFor="dt-desilt">Desiltation Rate (INR/m3)</label>
               <span className="text-aqua">₹{desiltCost}</span>
             </div>
             <input
+              id="dt-desilt"
               type="range"
               min={100}
               max={400}
@@ -128,10 +143,11 @@ export default function DigitalTwinPage() {
 
           <div>
             <div className="flex justify-between font-mono text-xs mb-1">
-              <span>Portfolio Cap (INR)</span>
+              <label htmlFor="dt-budget">Portfolio Cap (INR)</label>
               <span>{formatCompactInr(budgetInr)}</span>
             </div>
             <input
+              id="dt-budget"
               type="range"
               min={500_000}
               max={50_000_000}

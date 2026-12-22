@@ -116,7 +116,8 @@ export async function POST(
   const uploadRoot = path.resolve(process.cwd(), process.env.UPLOAD_DIR ?? "./public/uploads");
   await fs.mkdir(uploadRoot, { recursive: true });
   const destPath = path.join(uploadRoot, safeFilename);
-  if (!destPath.startsWith(uploadRoot)) {
+  const relDest = path.relative(uploadRoot, destPath);
+  if (relDest.startsWith("..") || path.isAbsolute(relDest)) {
     return apiError(400, "INVALID_PATH", "Invalid storage path");
   }
   await fs.writeFile(destPath, photoBuffer);

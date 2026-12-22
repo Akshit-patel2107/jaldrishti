@@ -1,6 +1,6 @@
 "use client";
 
-import { LogOut, MapPin, Menu, Shield, User, X } from "lucide-react";
+import { ChevronDown, LogOut, MapPin, Menu, Shield, User, X } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -19,6 +19,17 @@ const APP_LINKS = [
   { href: "/settings", label: "Settings" },
 ] as const;
 
+const MODULE_LINKS = [
+  { href: "/lost", label: "Lost Water Finder" },
+  { href: "/cascade", label: "Cascade Network" },
+  { href: "/lifecycle", label: "Work Lifecycle" },
+  { href: "/digital-twin", label: "Climate Digital Twin" },
+  { href: "/impact", label: "Impact Engine" },
+  { href: "/csr", label: "CSR Ledger" },
+  { href: "/portal", label: "Public Portal" },
+  { href: "/assistant", label: "GIS Assistant" },
+] as const;
+
 const STORY_LINKS = [
   { href: "#hero", id: "hero", label: "Home" },
   { href: "#heritage", id: "heritage", label: "Heritage" },
@@ -35,6 +46,7 @@ export function GlassNav() {
 
   const [clockText, setClockText] = useState<string>("--:-- IST");
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [modulesOpen, setModulesOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [activeSection, setActiveSection] = useState<string>("hero");
@@ -75,7 +87,10 @@ export function GlassNav() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMobileOpen(false);
+      if (e.key === "Escape") {
+        setMobileOpen(false);
+        setModulesOpen(false);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -150,7 +165,7 @@ export function GlassNav() {
                           "px-3 py-2 rounded-full text-xs font-mono uppercase tracking-wider transition-colors min-h-[44px] inline-flex items-center",
                           active
                             ? "bg-[#344B45] text-[#F5F8F2] font-semibold"
-                            : "text-[#52645C] hover:text-[#1E2F2A] hover:bg-[#EDF4EC]"
+                            : "text-[#465850] hover:text-[#1E2F2A] hover:bg-[#EDF4EC]"
                         )}
                       >
                         {item.label}
@@ -158,12 +173,54 @@ export function GlassNav() {
                     </li>
                   );
                 })}
+            {!isHome ? (
+              <li className="relative">
+                <button
+                  type="button"
+                  aria-expanded={modulesOpen}
+                  aria-haspopup="menu"
+                  onClick={() => setModulesOpen((v) => !v)}
+                  className={cn(
+                    "px-3 py-2 rounded-full text-xs font-mono uppercase tracking-wider transition-colors min-h-[44px] inline-flex items-center gap-1",
+                    MODULE_LINKS.some((m) => pathname?.startsWith(m.href))
+                      ? "bg-[#344B45] text-[#F5F8F2] font-semibold"
+                      : "text-[#465850] hover:text-[#1E2F2A] hover:bg-[#EDF4EC]"
+                  )}
+                >
+                  <span>Modules</span>
+                  <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+                {modulesOpen ? (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-14 w-56 rounded-panel bg-[#FFFFFF] border border-[#B9D9CC] shadow-xl p-2 z-50 space-y-1"
+                  >
+                    {MODULE_LINKS.map((m) => (
+                      <Link
+                        key={m.href}
+                        href={m.href}
+                        role="menuitem"
+                        onClick={() => setModulesOpen(false)}
+                        className={cn(
+                          "block rounded-control px-3 py-2 font-mono text-xs transition-colors",
+                          pathname?.startsWith(m.href)
+                            ? "bg-[#344B45] text-[#F5F8F2] font-semibold"
+                            : "text-[#1E2F2A] hover:bg-[#EDF4EC]"
+                        )}
+                      >
+                        {m.label}
+                      </Link>
+                    ))}
+                  </div>
+                ) : null}
+              </li>
+            ) : null}
           </ul>
 
           <div className="flex items-center gap-2 shrink-0">
             {!isHome ? (
               <span className="hidden xl:inline-flex items-center gap-1.5 rounded-full bg-[#EDF4EC] border border-[#B9D9CC] px-3 py-1.5 font-mono text-[11px] text-[#344B45]">
-                <MapPin className="w-3 h-3 text-[#398B78]" aria-hidden="true" />
+                <MapPin className="w-3 h-3 text-[#276B5B]" aria-hidden="true" />
                 Madurai, TN
               </span>
             ) : null}
@@ -190,7 +247,7 @@ export function GlassNav() {
                       : "bg-[#DCEBDD] border-[#B9D9CC] text-[#1E2F2A]"
                   )}
                 >
-                  <Shield className="w-3.5 h-3.5 text-[#398B78]" aria-hidden="true" />
+                  <Shield className="w-3.5 h-3.5 text-[#276B5B]" aria-hidden="true" />
                   <span className="max-w-[120px] truncate">{session.user.role}</span>
                 </span>
                 <button
@@ -251,7 +308,7 @@ export function GlassNav() {
         {mobileOpen ? (
           <div className="lg:hidden mt-2 bg-[#FFFFFF]/98 border border-[#B9D9CC] text-[#1E2F2A] rounded-card p-4 space-y-2 shadow-xl">
             <div className="flex flex-wrap gap-2 pb-2 border-b border-[#B9D9CC]">
-              {APP_LINKS.map((item) => {
+              {[...APP_LINKS, ...MODULE_LINKS].map((item) => {
                 const active =
                   item.href === "/" ? pathname === "/" : pathname?.startsWith(item.href);
                 return (
@@ -272,7 +329,7 @@ export function GlassNav() {
               })}
             </div>
             <div className="pt-1 flex items-center justify-between gap-2">
-              <span className="font-mono text-[11px] text-[#52645C]">{clockText}</span>
+              <span className="font-mono text-[11px] text-[#465850]">{clockText}</span>
               {session?.user ? (
                 <button
                   type="button"
@@ -286,7 +343,7 @@ export function GlassNav() {
                     }
                     await signOut({ callbackUrl: "/login" });
                   }}
-                  className="text-xs font-mono text-[#D97868] min-h-[44px] px-3"
+                  className="text-xs font-mono text-[#B44A39] min-h-[44px] px-3"
                 >
                   Sign Out ({session.user.role})
                 </button>

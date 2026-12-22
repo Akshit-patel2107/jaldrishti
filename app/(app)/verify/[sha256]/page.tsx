@@ -101,7 +101,7 @@ export default function VerifyCertificatePage({ params }: { params: { sha256: st
 
         <div>
           <h2 className="text-lg font-semibold mb-2">Canonical MRV Evidence Payload</h2>
-          <pre className="rounded-control bg-black/40 border border-white/10 p-4 text-xs font-mono text-inkMuted overflow-x-auto max-h-[460px]">
+          <pre className="rounded-control bg-[#1E2F2A] border border-[#B9D9CC]/40 p-4 text-xs font-mono text-[#DCEBDD] overflow-x-auto max-h-[460px]">
             {JSON.stringify(data.certificate.canonicalPayloadJson, null, 2)}
           </pre>
         </div>

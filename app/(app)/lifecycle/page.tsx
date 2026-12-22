@@ -36,6 +36,7 @@ export default function LifecyclePage() {
   const [projects, setProjects] = useState<LifecycleProject[]>([]);
   const [sites, setSites] = useState<Array<{ id: string; name: string }>>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const [waterBodyId, setWaterBodyId] = useState("");
   const [stage, setStage] = useState("IN_PROGRESS");
@@ -70,23 +71,30 @@ export default function LifecyclePage() {
   async function handleSave(e: FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
-    const res = await fetch("/api/lifecycle", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        waterBodyId,
-        stage,
-        contractorName: contractorName || null,
-        allocatedBudgetInr: Number(allocatedBudgetInr),
-        progressPct: Number(progressPct),
-      }),
-    });
-    if (!res.ok) {
-      const j = (await res.json()) as { error?: { message?: string } };
-      setErrorMsg(j.error?.message ?? "Sign in as Official/Admin to update restoration lifecycle.");
-      return;
+    setStatusMsg(null);
+    try {
+      const res = await fetch("/api/lifecycle", {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          waterBodyId,
+          stage,
+          contractorName: contractorName || null,
+          allocatedBudgetInr: Number(allocatedBudgetInr),
+          progressPct: Number(progressPct),
+        }),
+      });
+      if (!res.ok) {
+        const j = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+        setErrorMsg(j.error?.message ?? "Sign in as Official/Admin to update restoration lifecycle.");
+        return;
+      }
+      setStatusMsg(`Updated lifecycle milestone to ${stage} (${progressPct}%).`);
+      await loadData();
+    } catch {
+      setErrorMsg("Network error saving lifecycle stage.");
     }
-    await loadData();
   }
 
   return (
@@ -101,6 +109,14 @@ export default function LifecyclePage() {
       </div>
 
       {errorMsg ? <ErrorState message={errorMsg} onRetry={() => setErrorMsg(null)} /> : null}
+      {statusMsg ? (
+        <div
+          role="status"
+          className="glass-dark rounded-card p-4 border border-[#398B78]/45 text-xs font-mono text-[#276B5B]"
+        >
+          {statusMsg}
+        </div>
+      ) : null}
 
       <GlassCard variant="dark" className="space-y-4">
         <h2 className="text-lg font-semibold flex items-center gap-2">
@@ -108,6 +124,7 @@ export default function LifecyclePage() {
         </h2>
         <form onSubmit={handleSave} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 items-end">
           <select
+            aria-label="Target water body"
             value={waterBodyId}
             onChange={(e) => setWaterBodyId(e.target.value)}
             required
@@ -120,6 +137,7 @@ export default function LifecyclePage() {
             ))}
           </select>
           <select
+            aria-label="Execution stage"
             value={stage}
             onChange={(e) => setStage(e.target.value)}
             className="min-h-[44px] rounded-control bg-abyss/80 border border-white/15 px-3 text-xs"
@@ -133,12 +151,14 @@ export default function LifecyclePage() {
             )}
           </select>
           <input
+            aria-label="Contractor or implementing agency"
             placeholder="Contractor / Agency"
             value={contractorName}
             onChange={(e) => setContractorName(e.target.value)}
             className="min-h-[44px] rounded-control bg-abyss/80 border border-white/15 px-3 text-xs"
           />
           <input
+            aria-label="Allocated budget in INR"
             type="number"
             min={0}
             step={1000}
@@ -148,6 +168,7 @@ export default function LifecyclePage() {
             className="min-h-[44px] rounded-control bg-abyss/80 border border-white/15 px-3 font-mono text-xs"
           />
           <input
+            aria-label="Completion percentage"
             type="number"
             min={0}
             max={100}

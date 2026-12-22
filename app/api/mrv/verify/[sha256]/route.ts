@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
+import { isDatabaseConfigured, prisma } from "@/lib/db";
 import { verifyCanonicalSha256 } from "@/lib/mrv/hash";
 import { apiError } from "@/lib/rbac";
 
@@ -12,6 +12,9 @@ export async function GET(
   req: NextRequest,
   context: { params: { sha256: string } }
 ) {
+  if (!isDatabaseConfigured()) {
+    return apiError(503, "DB_UNAVAILABLE", "Database connection unavailable");
+  }
   const sha = context.params.sha256.toLowerCase();
   const cert = await prisma.mrvCertificate.findUnique({
     where: { sha256: sha },
@@ -30,7 +33,8 @@ export async function GET(
   if (req.nextUrl.searchParams.get("download") === "pdf") {
     const absPath = path.resolve(process.cwd(), cert.pdfPath);
     const storageRoot = path.resolve(process.cwd(), "storage");
-    if (!absPath.startsWith(storageRoot)) {
+    const relPdf = path.relative(storageRoot, absPath);
+    if (relPdf.startsWith("..") || path.isAbsolute(relPdf)) {
       return apiError(403, "FORBIDDEN_PATH", "Invalid certificate PDF path");
     }
     try {

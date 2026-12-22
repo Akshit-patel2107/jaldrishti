@@ -34,13 +34,13 @@ export function ScoreBars({ items }: { items: ScoreBarItem[] }) {
             <div className="flex items-center justify-between text-xs font-mono">
               <span className="text-inkLight">
                 {item.label}{" "}
-                <span className="text-inkMuted/70 text-[11px]">({item.weightLabel})</span>
+                <span className="text-inkMuted text-[11px]">({item.weightLabel})</span>
               </span>
               <span className="tabular-metrics text-aqua font-semibold">
                 {clamped.toFixed(1)} / 100
               </span>
             </div>
-            <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
+            <div className="h-2 w-full rounded-full bg-[#DCEBDD] overflow-hidden">
               <motion.div
                 className={`h-full rounded-full ${barColor(item.tone)}`}
                 initial={{ scaleX: reducedMotion ? clamped / 100 : 0 }}

@@ -37,6 +37,7 @@ export default function CascadePage() {
   const [links, setLinks] = useState<CascadeLinkRow[]>([]);
   const [deriving, setDeriving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const loadLinks = useCallback(async () => {
     try {
@@ -57,18 +58,30 @@ export default function CascadePage() {
   async function deriveCascades() {
     setDeriving(true);
     setErrorMsg(null);
+    setStatusMsg(null);
     try {
       const res = await fetch("/api/cascades", {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({}),
       });
-      const j = (await res.json()) as { error?: { message?: string } };
+      const j = (await res.json().catch(() => ({}))) as {
+        createdCount?: number;
+        error?: { message?: string };
+      };
       if (!res.ok) {
         setErrorMsg(j.error?.message ?? "Sign in as Official/Planner/Admin to derive DEM cascades.");
         return;
       }
+      setStatusMsg(
+        typeof j.createdCount === "number"
+          ? `Derived and updated ${j.createdCount} upstream-downstream cascade link(s).`
+          : "Hydrological cascade links refreshed."
+      );
       await loadLinks();
+    } catch {
+      setErrorMsg("Network error deriving hydrological cascade links.");
     } finally {
       setDeriving(false);
     }
@@ -102,6 +115,14 @@ export default function CascadePage() {
       </div>
 
       {errorMsg ? <ErrorState message={errorMsg} onRetry={() => setErrorMsg(null)} /> : null}
+      {statusMsg ? (
+        <div
+          role="status"
+          className="glass-dark rounded-card p-4 border border-[#398B78]/45 font-mono text-xs text-[#276B5B]"
+        >
+          {statusMsg}
+        </div>
+      ) : null}
 
       {links.length === 0 ? (
         <EmptyState

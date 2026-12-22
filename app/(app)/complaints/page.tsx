@@ -125,10 +125,14 @@ export default function ComplaintsPage() {
       fd.set("idempotencyKey", crypto.randomUUID());
       fd.set("photo", photoFile);
 
-      const res = await fetch("/api/complaints", { method: "POST", body: fd });
-      const j = (await res.json()) as { error?: { message?: string } };
+      const res = await fetch("/api/complaints", {
+        method: "POST",
+        credentials: "include",
+        body: fd,
+      });
+      const j = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
       if (!res.ok) {
-        setErrorMsg(j.error?.message ?? "Failed to submit complaint.");
+        setErrorMsg(j.error?.message ?? `Failed to submit complaint (HTTP ${res.status}).`);
         return;
       }
       setStatusMsg("Complaint submitted and logged in immutable audit timeline.");
@@ -136,6 +140,8 @@ export default function ComplaintsPage() {
       setDescription("");
       setPhotoFile(null);
       await loadAll();
+    } catch {
+      setErrorMsg("Network error while submitting complaint.");
     } finally {
       setSubmitting(false);
     }
@@ -153,35 +159,44 @@ export default function ComplaintsPage() {
       return;
     }
 
-    const note = actionNote[id] ?? `Transitioned to ${toStatus}`;
+    const note = (actionNote[id] ?? "").trim() || `Transitioned to ${toStatus}`;
     const validatorId = assignValidatorId[id] ?? validators[0]?.id;
 
-    let res: Response;
-    if (file) {
-      const fd = new FormData();
-      fd.set("toStatus", toStatus);
-      fd.set("note", note);
-      fd.set("photo", file);
-      res = await fetch(`/api/complaints/${id}/transition`, { method: "POST", body: fd });
-    } else {
-      res = await fetch(`/api/complaints/${id}/transition`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          toStatus,
-          note,
-          ...(toStatus === "ASSIGNED" && validatorId ? { assignedValidatorId: validatorId } : {}),
-        }),
-      });
-    }
+    try {
+      let res: Response;
+      if (file) {
+        const fd = new FormData();
+        fd.set("toStatus", toStatus);
+        fd.set("note", note);
+        fd.set("photo", file);
+        res = await fetch(`/api/complaints/${id}/transition`, {
+          method: "POST",
+          credentials: "include",
+          body: fd,
+        });
+      } else {
+        res = await fetch(`/api/complaints/${id}/transition`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            toStatus,
+            note,
+            ...(toStatus === "ASSIGNED" && validatorId ? { assignedValidatorId: validatorId } : {}),
+          }),
+        });
+      }
 
-    const j = (await res.json()) as { error?: { message?: string } };
-    if (!res.ok) {
-      setErrorMsg(j.error?.message ?? "State transition rejected by RBAC.");
-      return;
+      const j = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+      if (!res.ok) {
+        setErrorMsg(j.error?.message ?? `State transition rejected (HTTP ${res.status}).`);
+        return;
+      }
+      setStatusMsg(`Complaint transitioned to ${toStatus}.`);
+      await loadAll();
+    } catch {
+      setErrorMsg("Network error updating complaint state.");
     }
-    setStatusMsg(`Complaint transitioned to ${toStatus}.`);
-    await loadAll();
   }
 
   return (
@@ -226,67 +241,93 @@ export default function ComplaintsPage() {
             Report Encroachment / Damage
           </h2>
           <form onSubmit={handleCreateComplaint} className="space-y-3">
-            <input
-              required
-              placeholder="Complaint Title (e.g., Feeder channel blocked)"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="w-full min-h-[44px] rounded-control bg-abyss/80 border border-white/15 px-3 text-sm"
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="min-h-[44px] rounded-control bg-abyss/80 border border-white/15 px-3 text-xs"
-              >
-                {["ENCROACHMENT", "DUMPING", "SILTATION", "DRYING", "STRUCTURE_DAMAGE", "OTHER"].map(
-                  (c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  )
-                )}
-              </select>
-              <select
-                value={waterBodyId}
-                onChange={(e) => setWaterBodyId(e.target.value)}
-                className="min-h-[44px] rounded-control bg-abyss/80 border border-white/15 px-3 text-xs"
-              >
-                <option value="">New / Unmapped Location</option>
-                {sites.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <textarea
-              required
-              rows={3}
-              placeholder="Describe issue, inlet condition, or dumping location..."
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="w-full rounded-control bg-abyss/80 border border-white/15 p-3 text-sm"
-            />
-            <div className="flex gap-2">
+            <div>
+              <label htmlFor="cmp-title" className="block font-mono text-[11px] text-inkMuted mb-1">
+                Complaint Title
+              </label>
               <input
+                id="cmp-title"
+                required
+                placeholder="Complaint Title (e.g., Feeder channel blocked)"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="w-full min-h-[44px] rounded-control bg-abyss/80 border border-white/15 px-3 text-sm"
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label htmlFor="cmp-cat" className="block font-mono text-[11px] text-inkMuted mb-1">
+                  Category
+                </label>
+                <select
+                  id="cmp-cat"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  className="w-full min-h-[44px] rounded-control bg-abyss/80 border border-white/15 px-3 text-xs"
+                >
+                  {["ENCROACHMENT", "DUMPING", "SILTATION", "DRYING", "STRUCTURE_DAMAGE", "OTHER"].map(
+                    (c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    )
+                  )}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="cmp-site" className="block font-mono text-[11px] text-inkMuted mb-1">
+                  Linked Structure
+                </label>
+                <select
+                  id="cmp-site"
+                  value={waterBodyId}
+                  onChange={(e) => setWaterBodyId(e.target.value)}
+                  className="w-full min-h-[44px] rounded-control bg-abyss/80 border border-white/15 px-3 text-xs"
+                >
+                  <option value="">New / Unmapped Location</option>
+                  {sites.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div>
+              <label htmlFor="cmp-desc" className="block font-mono text-[11px] text-inkMuted mb-1">
+                Field Description
+              </label>
+              <textarea
+                id="cmp-desc"
+                required
+                rows={3}
+                placeholder="Describe issue, inlet condition, or dumping location..."
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                className="w-full rounded-control bg-abyss/80 border border-white/15 p-3 text-sm"
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input
+                aria-label="Latitude"
                 required
                 placeholder="Lat"
                 value={lat}
                 onChange={(e) => setLat(e.target.value)}
-                className="flex-1 min-h-[40px] rounded-control bg-abyss/80 border border-white/15 px-2.5 font-mono text-xs"
+                className="min-h-[44px] rounded-control bg-abyss/80 border border-white/15 px-2.5 font-mono text-xs min-w-0"
               />
               <input
+                aria-label="Longitude"
                 required
                 placeholder="Lng"
                 value={lng}
                 onChange={(e) => setLng(e.target.value)}
-                className="flex-1 min-h-[40px] rounded-control bg-abyss/80 border border-white/15 px-2.5 font-mono text-xs"
+                className="min-h-[44px] rounded-control bg-abyss/80 border border-white/15 px-2.5 font-mono text-xs min-w-0"
               />
               <button
                 type="button"
                 onClick={captureGps}
-                className="min-h-[40px] rounded-control border border-cyanEnergy/45 px-3 font-mono text-xs text-cyanEnergy inline-flex items-center gap-1"
+                className="min-h-[44px] rounded-control border border-cyanEnergy/45 px-3 font-mono text-xs text-cyanEnergy inline-flex items-center justify-center gap-1"
               >
                 <LocateFixed className="w-3.5 h-3.5" /> GPS
               </button>
@@ -347,17 +388,18 @@ export default function ComplaintsPage() {
                 {/* State Transition Controls */}
                 <div className="rounded-control bg-abyss/60 border border-white/10 p-3 space-y-2.5">
                   <input
+                    aria-label={`Transition note for ${c.title}`}
                     placeholder="Official / Validator / Citizen transition note..."
                     value={actionNote[c.id] ?? ""}
                     onChange={(e) => setActionNote({ ...actionNote, [c.id]: e.target.value })}
-                    className="w-full min-h-[38px] rounded-control bg-abyss border border-white/15 px-3 text-xs"
+                    className="w-full min-h-[44px] rounded-control bg-abyss border border-white/15 px-3 text-xs"
                   />
                   <div className="flex flex-wrap gap-2">
                     {(c.status === "SUBMITTED" || c.status === "REOPENED") ? (
                       <button
                         type="button"
                         onClick={() => void handleTransition(c.id, "VERIFIED")}
-                        className="min-h-[36px] rounded-control bg-cyanEnergy text-darkText font-semibold text-xs px-3"
+                        className="min-h-[44px] rounded-control bg-cyanEnergy text-darkText font-semibold text-xs px-4"
                       >
                         Verify (Official)
                       </button>
@@ -366,11 +408,12 @@ export default function ComplaintsPage() {
                     {c.status === "VERIFIED" ? (
                       <>
                         <select
+                          aria-label={`Select validator for ${c.title}`}
                           value={assignValidatorId[c.id] ?? validators[0]?.id ?? ""}
                           onChange={(e) =>
                             setAssignValidatorId({ ...assignValidatorId, [c.id]: e.target.value })
                           }
-                          className="min-h-[36px] rounded-control bg-abyss border border-white/15 px-2 text-xs"
+                          className="min-h-[44px] rounded-control bg-abyss border border-white/15 px-2.5 text-xs"
                         >
                           {validators.map((v) => (
                             <option key={v.id} value={v.id}>
@@ -381,7 +424,7 @@ export default function ComplaintsPage() {
                         <button
                           type="button"
                           onClick={() => void handleTransition(c.id, "ASSIGNED")}
-                          className="min-h-[36px] rounded-control bg-rechargeLime text-darkText font-semibold text-xs px-3"
+                          className="min-h-[44px] rounded-control bg-rechargeLime text-darkText font-semibold text-xs px-4"
                         >
                           Assign Validator
                         </button>
@@ -389,7 +432,7 @@ export default function ComplaintsPage() {
                     ) : null}
 
                     {c.status === "ASSIGNED" ? (
-                      <label className="min-h-[36px] rounded-control bg-amber text-darkText font-semibold text-xs px-3 inline-flex items-center gap-1.5 cursor-pointer">
+                      <label className="min-h-[44px] rounded-control bg-amber text-darkText font-semibold text-xs px-4 inline-flex items-center gap-1.5 cursor-pointer">
                         <Camera className="w-3.5 h-3.5" />
                         Upload Geotagged Proof
                         <input
@@ -408,7 +451,7 @@ export default function ComplaintsPage() {
                       <button
                         type="button"
                         onClick={() => void handleTransition(c.id, "RESOLVED")}
-                        className="min-h-[36px] rounded-control bg-success text-darkText font-semibold text-xs px-3"
+                        className="min-h-[44px] rounded-control bg-success text-darkText font-semibold text-xs px-4"
                       >
                         Mark Resolved (Official)
                       </button>
@@ -418,7 +461,7 @@ export default function ComplaintsPage() {
                       <button
                         type="button"
                         onClick={() => void handleTransition(c.id, "REOPENED")}
-                        className="min-h-[36px] rounded-control border border-critical/50 text-critical text-xs px-3"
+                        className="min-h-[44px] rounded-control border border-critical/50 text-critical text-xs px-4"
                       >
                         Reopen Complaint (Citizen)
                       </button>

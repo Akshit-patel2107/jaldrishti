@@ -28,18 +28,18 @@
   --bg-panel: #FFFFFF;
   --teal: #344B45;
   --teal-mid: #398B78;
-  --cyan-energy: #398B78;
+  --cyan-energy: #276B5B;
   --aqua: #344B45;
-  --ice: #52645C;
+  --ice: #465850;
   --recharge-lime: #2E7363;
   --lime-deep: #245B4E;
-  --sandstone: #C98A1A;
-  --amber: #E9B94D;
-  --warning: #B87A14;
-  --critical: #D97868;
-  --success: #398B78;
+  --sandstone: #8C5A08;
+  --amber: #8C5A08;
+  --warning: #8C5A08;
+  --critical: #B44A39;
+  --success: #276B5B;
   --ink-light: #1E2F2A;
-  --ink-muted: #52645C;
+  --ink-muted: #465850;
   --dark-text: #FFFFFF;
 }
 
@@ -98,19 +98,41 @@
     box-shadow: 0 18px 42px rgba(18, 30, 27, 0.22);
   }
 
-  /* Ensure nested borders & inputs on light calm cards stay crisp and legible */
+  /* Ensure nested borders, progress tracks, and code panels stay crisp on light cards */
+  .glass-dark .border-white\/5,
   .glass-dark .border-white\/10,
   .glass-dark .border-white\/15,
-  .glass-dark .border-white\/20 {
+  .glass-dark .border-white\/20,
+  .glass-dark .border-white\/25 {
     border-color: #B9D9CC;
   }
 
+  .glass-dark .divide-white\/5 > :not([hidden]) ~ :not([hidden]) {
+    border-color: #DCEBDD;
+  }
+
+  .glass-dark .bg-white\/10,
+  .glass-dark .bg-white\/5 {
+    background-color: #DCEBDD;
+  }
+
+  .glass-dark .bg-black\/30,
+  .glass-dark .bg-black\/40 {
+    background-color: #1E2F2A;
+    color: #DCEBDD;
+  }
+
+  .glass-dark .bg-abyss\/50,
   .glass-dark .bg-abyss\/60,
   .glass-dark .bg-abyss\/70,
+  .glass-dark .bg-abyss\/75,
   .glass-dark .bg-abyss\/80,
+  .glass-dark .bg-abyss\/90,
   .glass-dark .bg-panel\/60,
   .glass-dark .bg-panel\/70,
-  .glass-dark .bg-panel\/80 {
+  .glass-dark .bg-panel\/80,
+  .glass-dark .bg-panel\/85,
+  .glass-dark .bg-panel\/90 {
     background-color: #EDF4EC;
   }
 

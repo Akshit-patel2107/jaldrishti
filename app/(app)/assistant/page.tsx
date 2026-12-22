@@ -41,10 +41,11 @@ export default function AssistantPage() {
     try {
       const res = await fetch("/api/assistant", {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ query: qText }),
       });
-      const json = (await res.json()) as {
+      const json = (await res.json().catch(() => ({}))) as {
         answer?: string;
         records?: Array<Record<string, unknown>>;
         suggestedFilterUrl?: string;
@@ -54,9 +55,20 @@ export default function AssistantPage() {
         ...prev,
         {
           role: "assistant",
-          text: json.answer ?? json.error?.message ?? "No response.",
+          text:
+            json.answer ??
+            json.error?.message ??
+            `Assistant query failed (HTTP ${res.status}).`,
           records: json.records,
           link: json.suggestedFilterUrl,
+        },
+      ]);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          text: "Network error reaching the geospatial query endpoint.",
         },
       ]);
     } finally {
@@ -141,6 +153,7 @@ export default function AssistantPage() {
 
         <form onSubmit={onSubmit} className="flex gap-2">
           <input
+            aria-label="Geospatial query"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Ask about top priority baolis, ₹50 lakh budget, or lost tanks..."

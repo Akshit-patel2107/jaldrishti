@@ -69,15 +69,15 @@ export default function MonitorPage({ params }: { params: { id: string } }) {
       }
       setData(json);
       if (json.observations.length >= 2) {
-        if (!baselineSceneId) setBaselineSceneId(json.observations[0]!.sceneId);
-        if (!currentSceneId) {
-          setCurrentSceneId(json.observations[json.observations.length - 1]!.sceneId);
-        }
+        setBaselineSceneId((prev) => prev || json.observations[0]!.sceneId);
+        setCurrentSceneId(
+          (prev) => prev || json.observations[json.observations.length - 1]!.sceneId
+        );
       }
     } catch {
       setErrorMsg("Network error loading Sentinel monitoring state.");
     }
-  }, [baselineSceneId, currentSceneId, params.id]);
+  }, [params.id]);
 
   useEffect(() => {
     void loadData();
@@ -89,18 +89,21 @@ export default function MonitorPage({ params }: { params: { id: string } }) {
     try {
       const res = await fetch(`/api/monitor/${params.id}/run`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...(baselineSceneId ? { baselineSceneId } : {}),
           ...(currentSceneId ? { currentSceneId } : {}),
         }),
       });
-      const json = (await res.json()) as { error?: { message?: string } };
+      const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
       if (!res.ok) {
-        setErrorMsg(json.error?.message ?? "MRV computation failed.");
+        setErrorMsg(json.error?.message ?? `MRV computation failed (HTTP ${res.status}).`);
         return;
       }
       await loadData();
+    } catch {
+      setErrorMsg("Network error running Sentinel MRV analysis.");
     } finally {
       setRunningMrv(false);
     }
@@ -112,18 +115,21 @@ export default function MonitorPage({ params }: { params: { id: string } }) {
     try {
       const res = await fetch("/api/mrv/certificate", {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           waterBodyId: params.id,
           ...(runId ? { monitoringRunId: runId } : {}),
         }),
       });
-      const json = (await res.json()) as { error?: { message?: string } };
+      const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
       if (!res.ok) {
-        setErrorMsg(json.error?.message ?? "Failed to issue MRV certificate.");
+        setErrorMsg(json.error?.message ?? `Failed to issue MRV certificate (HTTP ${res.status}).`);
         return;
       }
       await loadData();
+    } catch {
+      setErrorMsg("Network error issuing MRV certificate.");
     } finally {
       setIssuingCert(false);
     }

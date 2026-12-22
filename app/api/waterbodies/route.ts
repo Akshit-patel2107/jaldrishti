@@ -76,8 +76,9 @@ export async function GET(req: NextRequest) {
           slug: true,
           centroidLat: true,
           centroidLng: true,
+          _count: { select: { waterBodies: true } },
         },
-        orderBy: { name: "asc" },
+        orderBy: [{ waterBodies: { _count: "desc" } }, { name: "asc" }],
       }),
       prisma.communityValidation.findMany({
         take: 5,

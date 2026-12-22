@@ -20,11 +20,23 @@ function getPgPool(): Pool {
     }
     const useSsl =
       connectionString.includes("supabase.co") ||
+      connectionString.includes("supabase.com") ||
       connectionString.includes("sslmode=require");
+    let cleanConnectionString = connectionString;
+    if (useSsl) {
+      try {
+        const parsedUrl = new URL(connectionString);
+        parsedUrl.searchParams.delete("sslmode");
+        parsedUrl.searchParams.delete("uselibpqcompat");
+        cleanConnectionString = parsedUrl.toString();
+      } catch {
+        cleanConnectionString = connectionString.replace(/[?&]sslmode=[^&]+/g, "");
+      }
+    }
     globalForPrisma.pgPool = new Pool({
-      connectionString,
+      connectionString: cleanConnectionString,
       max: 10,
-      connectionTimeoutMillis: 6000,
+      connectionTimeoutMillis: 10000,
       ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
     });
   }

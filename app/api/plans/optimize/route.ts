@@ -10,9 +10,6 @@ import { optimizePlanSchema } from "@/lib/zod-schemas";
 export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
-  const auth = await requireRole(req, ROLE_CAPABILITIES.OPTIMIZE_AND_PLAN);
-  if (auth.error) return auth.error;
-
   let body: unknown;
   try {
     body = await req.json();
@@ -73,6 +70,9 @@ export async function POST(req: NextRequest) {
       ...result,
     });
   }
+
+  const auth = await requireRole(req, ROLE_CAPABILITIES.OPTIMIZE_AND_PLAN);
+  if (auth.error) return auth.error;
 
   if (result.selected.length === 0) {
     return apiError(400, "NO_ELIGIBLE_SITES", "Cannot save empty restoration plan under given budget");

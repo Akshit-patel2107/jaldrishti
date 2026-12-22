@@ -21,6 +21,11 @@ test.describe("JALDRISHTI UI, Accessibility & Functional E2E", () => {
     for (const vp of VIEWPORTS) {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await page.goto("/", { waitUntil: "domcontentloaded" });
+      try {
+        await page.waitForLoadState("networkidle", { timeout: 6000 });
+      } catch {
+        // Map/stream requests may stay open; fall through cleanly
+      }
       await page.waitForTimeout(800);
 
       await expect(page.getByRole("heading", { level: 1 })).toContainText("JALDRISHTI");
@@ -79,7 +84,12 @@ test.describe("JALDRISHTI UI, Accessibility & Functional E2E", () => {
     ]) {
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(route, { waitUntil: "domcontentloaded" });
-      await page.waitForTimeout(700);
+      try {
+        await page.waitForLoadState("networkidle", { timeout: 4500 });
+      } catch {
+        // Tile streams may remain open on /map
+      }
+      await page.waitForTimeout(500);
       await expect(page.locator("body")).toBeVisible();
 
       const hasHorizontalOverflow = await page.evaluate(
